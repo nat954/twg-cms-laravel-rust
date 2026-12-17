@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::{Listing, reject_invalid_fields};
 use crate::cms::content::{self, Presenter, Schema, entry_location, unique_slug};
 use crate::cms::fields::{self, FieldErrors};
+use crate::cms::languages::Languages;
 use crate::cms::location::{Location, Target};
 use crate::cms::seo::{self, EntrySeo};
 use crate::cms::settings::General;
@@ -20,6 +21,7 @@ pub struct EntryFilters {
     status: Option<EntryStatus>,
     author: Option<u64>,
     parent: Option<u64>,
+    language: Option<String>,
 }
 
 pub async fn index(
@@ -45,6 +47,15 @@ pub async fn index(
         query = query.filter(Entry::title.contains(search) | Entry::slug.contains(search));
     }
 
+    let languages = Languages::load().await?;
+    if let Some(code) = filters.language.as_deref().filter(|code| languages.knows(code)) {
+        query = if languages.is_default(Some(code)) {
+            query.filter(Entry::language.is_null() | Entry::language.eq(code))
+        } else {
+            query.filter(Entry::language.eq(code))
+        };
+    }
+
     let total = query.clone().count().await?;
     let entries = query
         .order_by(Entry::updated_at.desc())
@@ -67,6 +78,7 @@ pub async fn index(
                 "slug": entry.slug,
                 "path": entry.path,
                 "status": entry.status,
+                "language": languages.enabled().then(|| languages.code_of(entry.language.as_deref())),
                 "author": authors.iter().find(|author| Some(author.id) == entry.author_id).map(|author| json!({ "id": author.id, "name": author.name })),
                 "published_at": entry.published_at,
                 "updated_at": entry.updated_at,
@@ -95,10 +107,31 @@ pub async fn show(entry: Entry) -> laravel::Result<Json<Value>> {
     );
 
     let terms = terms::ids_of_entry(entry.id).await?;
+    let translations: Vec<Value> = translations_of(&entry)
+        .await?
+        .iter()
+        .map(|sibling| {
+            json!({
+                "id": sibling.id,
+                "language": presenter.languages.code_of(sibling.language.as_deref()),
+                "title": sibling.title,
+                "status": sibling.status,
+            })
+        })
+        .collect();
 
-    Ok(Json(
-        json!({ "data": entry, "terms": terms, "field_groups": groups, "seo_analysis": analysis }),
-    ))
+    let mut data = json!(entry);
+    if presenter.languages.enabled() {
+        data["language"] = json!(presenter.languages.code_of(entry.language.as_deref()));
+    }
+
+    Ok(Json(json!({
+        "data": data,
+        "terms": terms,
+        "translations": translations,
+        "field_groups": groups,
+        "seo_analysis": analysis,
+    })))
 }
 
 /// The field groups a new entry of a type and template would get.
@@ -156,6 +189,11 @@ pub struct NewEntry {
     #[serde(default)]
     terms: Value,
     published_at: Option<Timestamp>,
+    /// With several languages on. Defaults to the default language.
+    #[validate(max_length(20))]
+    language: Option<String>,
+    /// The entry this one translates. Needs a `language` no other translation uses.
+    translation_of: Option<u64>,
 }
 
 pub async fn store(
@@ -167,10 +205,19 @@ pub async fn store(
         .or_abort(404)?;
     let parent = parent_for(&post_type, input.parent_id, None).await?;
     let status = permitted_status(&user, input.status.unwrap_or(EntryStatus::Draft)).await?;
+
+    let languages = Languages::load().await?;
+    let language = known_language(&languages, input.language.as_deref())?;
+    let translation_group = match input.translation_of {
+        Some(id) => Some(translation_group(&languages, &post_type, id, language.as_deref()).await?),
+        None => None,
+    };
+
     let (slug, path) = unique_slug(
         &post_type,
         input.slug.as_deref().unwrap_or(&input.title),
         parent.as_ref(),
+        &languages.prefix(language.as_deref()),
         None,
     )
     .await?;
@@ -210,6 +257,8 @@ pub async fn store(
         fields,
         seo: seo_value(&input.seo)?,
         published_at,
+        language,
+        translation_group,
     })
     .await?;
 
@@ -244,6 +293,8 @@ pub struct EditEntry {
     published_at: Sometimes<Option<Timestamp>>,
     #[validate(exists(User::id))]
     author_id: Sometimes<Option<u64>>,
+    /// Moving an entry to another language moves it under that language's URL prefix.
+    language: Sometimes<Option<String>>,
 }
 
 pub async fn update(
@@ -260,13 +311,39 @@ pub async fn update(
     let parent_id = input.parent_id.present().copied().unwrap_or(entry.parent_id);
     let parent = parent_for(&post_type, parent_id, Some(&entry)).await?;
     let wanted_slug = input.slug.present().cloned().unwrap_or_else(|| entry.slug.clone());
-    let (slug, path) = unique_slug(&post_type, &wanted_slug, parent.as_ref(), Some(entry.id)).await?;
+    let languages = &presenter.languages;
+    let language = match &input.language {
+        Sometimes::Present(language) if languages.enabled() => {
+            let language = known_language(languages, language.as_deref())?;
+
+            if language != entry.language
+                && translations_of(&entry).await?.iter().any(|sibling| {
+                    languages.code_of(sibling.language.as_deref()) == languages.code_of(language.as_deref())
+                })
+            {
+                invalid!(language => "This entry already has a translation in that language.");
+            }
+
+            language
+        }
+        _ => entry.language.clone(),
+    };
+
+    let (slug, path) = unique_slug(
+        &post_type,
+        &wanted_slug,
+        parent.as_ref(),
+        &languages.prefix(language.as_deref()),
+        Some(entry.id),
+    )
+    .await?;
 
     let current = entry.clone();
     let mut update = entry
         .update()
         .slug(slug)
         .path(path)
+        .language(language)
         .parent_id(parent.map(|parent| parent.id));
 
     if let Sometimes::Present(title) = &input.title {
@@ -434,6 +511,71 @@ async fn parent_for(
     }
 
     Ok(Some(parent))
+}
+
+/// The language to store: the one submitted when it is one of the site's, or the default.
+fn known_language(languages: &Languages, submitted: Option<&str>) -> laravel::Result<Option<String>> {
+    if let Some(code) = submitted.filter(|code| !code.is_empty())
+        && languages.enabled()
+        && !languages.knows(code)
+    {
+        invalid!(language => "This is not one of the site's languages.");
+    }
+
+    Ok(languages.stored(submitted))
+}
+
+/// The other entries in an entry's translation group.
+async fn translations_of(entry: &Entry) -> laravel::Result<Vec<Entry>> {
+    let Some(group) = entry.translation_group else {
+        return Ok(Vec::new());
+    };
+
+    Entry::query()
+        .filter(Entry::translation_group.eq(group))
+        .filter(Entry::id.ne(entry.id))
+        .order_by(Entry::id)
+        .get()
+        .await
+}
+
+/// Joins the translation group of `source_id`, starting one when the source has none.
+async fn translation_group(
+    languages: &Languages,
+    post_type: &PostType,
+    source_id: u64,
+    language: Option<&str>,
+) -> laravel::Result<u64> {
+    if !languages.enabled() {
+        invalid!(translation_of => "Turn on several languages in the settings first.");
+    }
+
+    let source = Entry::find(source_id)
+        .await?
+        .filter(|source| source.post_type == post_type.slug);
+    let Some(mut source) = source else {
+        invalid!(translation_of => "The original must be an entry of the same type.");
+    };
+
+    let wanted = languages.code_of(language);
+    let mut taken = vec![languages.code_of(source.language.as_deref()).to_owned()];
+    taken.extend(
+        translations_of(&source)
+            .await?
+            .iter()
+            .map(|sibling| languages.code_of(sibling.language.as_deref()).to_owned()),
+    );
+
+    if taken.iter().any(|code| code == wanted) {
+        invalid!(language => "This entry already exists in that language.");
+    }
+
+    let group = source.translation_group.unwrap_or(source.id);
+    if source.translation_group.is_none() {
+        source.update().translation_group(group).await?;
+    }
+
+    Ok(group)
 }
 
 fn seo_value(submitted: &Value) -> laravel::Result<Value> {

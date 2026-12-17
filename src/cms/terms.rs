@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cms::content::Presenter;
 use crate::cms::fields::{self, References};
+use crate::cms::languages::Languages;
 use crate::cms::location::{Location, Target};
 use crate::cms::settings::absolute_url;
 use crate::models::{EntryTerm, Taxonomy, Term};
@@ -126,20 +127,31 @@ pub async fn live_counts(taxonomy: &str) -> laravel::Result<HashMap<u64, u64>> {
     Ok(counts)
 }
 
-pub fn path(taxonomy: &Taxonomy, term: &Term) -> String {
-    format!("{}/{}", taxonomy.base_path(), term.slug)
+pub fn path(taxonomy: &Taxonomy, term: &Term, languages: &Languages) -> String {
+    format!(
+        "{}{}/{}",
+        languages.prefix(term.language.as_deref()),
+        taxonomy.base_path(),
+        term.slug
+    )
 }
 
 /// A term as an entry lists it.
-pub fn summary(taxonomy: &Taxonomy, term: &Term) -> Value {
-    json!({
+pub fn summary(taxonomy: &Taxonomy, term: &Term, languages: &Languages) -> Value {
+    let mut summary = json!({
         "id": term.id,
         "taxonomy": term.taxonomy,
         "name": term.name,
         "slug": term.slug,
         "parent_id": term.parent_id,
-        "path": path(taxonomy, term),
-    })
+        "path": path(taxonomy, term, languages),
+    });
+
+    if languages.enabled() {
+        summary["language"] = json!(languages.code_of(term.language.as_deref()));
+    }
+
+    summary
 }
 
 /// A term in full, with its custom fields shaped for the API.
@@ -150,9 +162,32 @@ pub async fn present(presenter: &Presenter, taxonomy: &Taxonomy, term: &Term, co
     fields::collect_references(&definitions, &term.fields, &mut references);
     let resolved = presenter.resolve(references).await?;
 
-    let mut presented = summary(taxonomy, term);
+    let languages = &presenter.languages;
+    let mut presented = summary(taxonomy, term, languages);
     presented["description"] = json!(term.description);
-    presented["url"] = json!(absolute_url(&path(taxonomy, term)));
+    presented["url"] = json!(absolute_url(&path(taxonomy, term, languages)));
+
+    if languages.enabled() {
+        let mut translations = Map::new();
+
+        if let Some(group) = term.translation_group {
+            for sibling in Term::query()
+                .filter(Term::translation_group.eq(group))
+                .filter(Term::id.ne(term.id))
+                .order_by(Term::id)
+                .get()
+                .await?
+            {
+                translations.insert(
+                    languages.code_of(sibling.language.as_deref()).to_owned(),
+                    summary(taxonomy, &sibling, languages),
+                );
+            }
+        }
+
+        presented["translations"] = Value::Object(translations);
+    }
+
     presented["count"] = json!(count);
     presented["fields"] = Value::Object(fields::format(&definitions, &term.fields, &resolved));
 
@@ -168,7 +203,7 @@ pub fn location(taxonomy: &str) -> Location<'_> {
 }
 
 /// Groups terms by taxonomy for an entry's API output.
-pub fn grouped(terms: &[Term], taxonomies: &HashMap<String, Taxonomy>) -> Map<String, Value> {
+pub fn grouped(terms: &[Term], taxonomies: &HashMap<String, Taxonomy>, languages: &Languages) -> Map<String, Value> {
     let mut groups: Map<String, Value> = Map::new();
 
     for term in terms {
@@ -177,7 +212,7 @@ pub fn grouped(terms: &[Term], taxonomies: &HashMap<String, Taxonomy>) -> Map<St
         };
 
         if let Value::Array(group) = groups.entry(&term.taxonomy).or_insert_with(|| json!([])) {
-            group.push(summary(taxonomy, term));
+            group.push(summary(taxonomy, term, languages));
         }
     }
 
@@ -206,7 +241,7 @@ pub async fn archives(presenter: &Presenter) -> laravel::Result<Vec<(String, Str
             .await?
         {
             if counts.contains_key(&term.id) {
-                archives.push((taxonomy.slug.clone(), path(taxonomy, &term)));
+                archives.push((taxonomy.slug.clone(), path(taxonomy, &term, &presenter.languages)));
             }
         }
     }

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::cms::languages::Language;
 use crate::config::cms::Cms;
 use crate::models::Setting;
 
@@ -9,7 +10,11 @@ use crate::models::Setting;
 pub struct General {
     pub site_name: String,
     pub tagline: String,
+    /// The site's language. With several languages, the default one.
     pub language: String,
+    /// Whether content can be translated. Off unless a site needs it.
+    pub multilingual: bool,
+    pub languages: Vec<Language>,
     pub front_page_id: Option<u64>,
     pub registration_enabled: bool,
     pub default_role: String,
@@ -28,6 +33,8 @@ impl Default for General {
             site_name: laravel::config().app.name.clone(),
             tagline: String::new(),
             language: "en".to_owned(),
+            multilingual: false,
+            languages: Vec::new(),
             front_page_id: None,
             registration_enabled: false,
             default_role: "subscriber".to_owned(),

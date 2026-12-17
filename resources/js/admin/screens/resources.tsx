@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import type { Json } from '../api';
-import { allows, useSession } from '../session';
+import { allows, useSession, languagesOf } from '../session';
 import { Badge, Card, formatDate, Loading, useLoad } from '../ui';
 import { Crud } from './crud';
 
@@ -384,6 +384,7 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
     }
 
     const name = (id: number) => all.data.data.find((term: Json) => term.id === id)?.name ?? '';
+    const languages = languagesOf(session);
 
     return (
         <Crud
@@ -401,6 +402,9 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
                 { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
                 ...(taxonomy.hierarchical
                     ? [{ label: 'Parent', render: (row: Json) => (row.parent_id ? name(row.parent_id) : '') }]
+                    : []),
+                ...(languages.length > 0
+                    ? [{ label: 'Language', render: (row: Json) => row.language ?? languages[0].code }]
                     : []),
                 { label: 'Entries', render: (row) => row.count },
             ]}
@@ -421,10 +425,32 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
                       ]
                     : []),
                 { name: 'description', label: 'Description', kind: 'textarea' },
+                ...(languages.length > 0
+                    ? [
+                          {
+                              name: 'language',
+                              label: 'Language',
+                              kind: 'select' as const,
+                              options: languages.map((language) => ({ value: language.code, label: language.name })),
+                          },
+                          {
+                              name: 'translation_of',
+                              label: 'Translation of',
+                              hint: 'Pick the term this one translates. Leave blank to keep its current links.',
+                              kind: 'select' as const,
+                              options: all.data.data.map((term: Json) => ({
+                                  value: String(term.id),
+                                  label: `${term.name} (${term.language ?? languages[0].code})`,
+                              })),
+                          },
+                      ]
+                    : []),
             ]}
             toBody={(values, editing) => ({
                 ...values,
                 taxonomy: taxonomy.slug,
+                language: values.language || undefined,
+                translation_of: values.translation_of ? Number(values.translation_of) : undefined,
                 slug: values.slug && values.slug !== editing?.slug ? values.slug : (editing?.slug ?? values.slug),
                 parent_id: values.parent_id ? Number(values.parent_id) : null,
                 fields: values.fields ?? editing?.fields ?? {},

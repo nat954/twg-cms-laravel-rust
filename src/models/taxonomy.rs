@@ -50,6 +50,8 @@ pub struct Term {
     pub description: Option<String>,
     #[default]
     pub fields: Value,
+    pub language: Option<String>,
+    pub translation_group: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

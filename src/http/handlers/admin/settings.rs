@@ -39,6 +39,23 @@ pub async fn update(Valid(input): Valid<GeneralInput>) -> laravel::Result<Json<V
         invalid!("settings.default_role" => "The default role must be an existing role.");
     }
 
+    let mut codes = std::collections::HashSet::new();
+    for language in &general.languages {
+        let plain = !language.code.is_empty()
+            && language.code.len() <= 10
+            && language
+                .code
+                .chars()
+                .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-');
+
+        if !plain {
+            invalid!("settings.languages" => "Language codes are lowercase letters, numbers, and dashes, such as `fr` or `pt-br`.");
+        }
+        if !codes.insert(&language.code) {
+            invalid!("settings.languages" => format!("The language `{}` is listed twice.", language.code));
+        }
+    }
+
     Setting::write(General::KEY, &general).await?;
 
     content::changed("settings", "updated", 0, None).await?;

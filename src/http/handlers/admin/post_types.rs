@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::cms::content::{self, path_for};
+use crate::cms::languages::Languages;
 use crate::models::{Entry, PostType};
 
 pub async fn index() -> laravel::Result<Json<Value>> {
@@ -121,8 +122,15 @@ async fn move_entries(post_type: &PostType) -> laravel::Result<()> {
         .get()
         .await?;
 
+    let languages = Languages::load().await?;
+
     for mut entry in roots {
-        let path = path_for(post_type, &entry.slug, None);
+        let path = path_for(
+            post_type,
+            &entry.slug,
+            None,
+            &languages.prefix(entry.language.as_deref()),
+        );
 
         update!(entry { path }).await?;
 

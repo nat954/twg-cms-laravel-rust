@@ -38,6 +38,10 @@ pub struct Entry {
     #[default]
     pub seo: Value,
     pub published_at: Option<Timestamp>,
+    /// Empty means the site's default language.
+    pub language: Option<String>,
+    /// Shared by the entries that are translations of one another.
+    pub translation_group: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

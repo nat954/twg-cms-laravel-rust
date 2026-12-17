@@ -14,6 +14,8 @@ pub struct TermFilters {
     /// Leaves out terms no published entry is filed under.
     #[default]
     hide_empty: bool,
+    /// With several languages on: a language code, or `all`. Defaults to the default language.
+    lang: Option<String>,
 }
 
 /// Every term of a taxonomy, each with the number of published entries under it.
@@ -38,6 +40,16 @@ pub async fn index(
         }
 
         let presenter = Presenter::load(false).await?;
+        let languages = &presenter.languages;
+
+        if let Some(code) = languages.wanted(filters.lang.as_deref()) {
+            query = if languages.is_default(Some(code)) {
+                query.filter(Term::language.is_null() | Term::language.eq(code))
+            } else {
+                query.filter(Term::language.eq(code))
+            };
+        }
+
         let counts = terms::live_counts(&taxonomy.slug).await?;
         let mut presented = Vec::new();
 

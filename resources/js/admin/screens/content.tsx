@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, type Json } from '../api';
 import { EntryPicker, FieldSet, MediaPicker, MediaThumb, moved, uploadMedia, useWindowFileDrop } from '../fields';
-import { allows, useSession } from '../session';
+import { allows, useSession, languagesOf } from '../session';
 import {
     Button,
     Card,
@@ -340,6 +340,7 @@ export function MenuEditor({ slug }: { slug: string | null }) {
             const body = {
                 name: menu.name,
                 location: menu.location || null,
+                language: menu.language || undefined,
                 items: menu.items,
                 fields: menu.fields ?? {},
             };
@@ -380,6 +381,20 @@ export function MenuEditor({ slug }: { slug: string | null }) {
                             ))}
                         </Select>
                     </Labeled>
+                    {languagesOf(session).length > 0 && (
+                        <Labeled label="Language" hint="A location shows one menu for each language.">
+                            <Select
+                                value={menu.language ?? languagesOf(session)[0].code}
+                                onChange={(value) => setMenu({ ...menu, language: value })}
+                            >
+                                {languagesOf(session).map((language) => (
+                                    <option key={language.code} value={language.code}>
+                                        {language.name}
+                                    </option>
+                                ))}
+                            </Select>
+                        </Labeled>
+                    )}
                 </div>
                 {data?.field_definitions?.length > 0 && (
                     <FieldSet
@@ -691,6 +706,7 @@ export function GeneralSettings({ roles }: { roles: Json[] }) {
 
     const set = (patch: Json) => setSettings({ ...settings, ...patch });
     const locations: Json[] = settings.menu_locations ?? [];
+    const siteLanguages: Json[] = settings.languages ?? [];
 
     return (
         <div className="flex flex-col gap-4">
@@ -719,7 +735,10 @@ export function GeneralSettings({ roles }: { roles: Json[] }) {
                     <Labeled label="Tagline">
                         <Input value={settings.tagline} onChange={(event) => set({ tagline: event.target.value })} />
                     </Labeled>
-                    <Labeled label="Language">
+                    <Labeled
+                        label={settings.multilingual ? 'Default language' : 'Language'}
+                        hint="A code such as en or fr."
+                    >
                         <Input value={settings.language} onChange={(event) => set({ language: event.target.value })} />
                     </Labeled>
                     <Labeled label="Front page" hint="The page served at /.">
@@ -730,6 +749,79 @@ export function GeneralSettings({ roles }: { roles: Json[] }) {
                         />
                     </Labeled>
                 </div>
+            </Card>
+            <Card title="Languages">
+                <Checkbox
+                    label="Translate content into several languages"
+                    checked={Boolean(settings.multilingual)}
+                    onChange={(multilingual) =>
+                        set({
+                            multilingual,
+                            languages:
+                                multilingual && siteLanguages.length === 0
+                                    ? [{ code: settings.language, name: '', locale: '' }]
+                                    : siteLanguages,
+                        })
+                    }
+                />
+                {settings.multilingual && (
+                    <>
+                        <p className="text-xs text-zinc-500">
+                            Content in the default language keeps its addresses. Every other language lives under its
+                            code, such as /fr/about.
+                        </p>
+                        {siteLanguages.map((language, index) => {
+                            const replace = (patch: Json) =>
+                                set({
+                                    languages: siteLanguages.map((item, at) =>
+                                        at === index ? { ...item, ...patch } : item,
+                                    ),
+                                });
+
+                            return (
+                                <div key={index} className="grid gap-2 sm:grid-cols-[6rem_1fr_8rem_auto]">
+                                    <Input
+                                        placeholder="Code"
+                                        aria-label="Language code"
+                                        value={language.code ?? ''}
+                                        onChange={(event) => replace({ code: event.target.value.toLowerCase() })}
+                                    />
+                                    <Input
+                                        placeholder="Name, such as Français"
+                                        aria-label="Language name"
+                                        value={language.name ?? ''}
+                                        onChange={(event) => replace({ name: event.target.value })}
+                                    />
+                                    <Input
+                                        placeholder="Locale (fr-FR)"
+                                        aria-label="Locale"
+                                        value={language.locale ?? ''}
+                                        onChange={(event) => replace({ locale: event.target.value })}
+                                    />
+                                    <Button
+                                        variant="ghost"
+                                        aria-label="Remove language"
+                                        disabled={language.code === settings.language}
+                                        onClick={() =>
+                                            set({ languages: siteLanguages.filter((_, at) => at !== index) })
+                                        }
+                                    >
+                                        ✕
+                                    </Button>
+                                </div>
+                            );
+                        })}
+                        <div>
+                            <Button
+                                onClick={() =>
+                                    set({ languages: [...siteLanguages, { code: '', name: '', locale: '' }] })
+                                }
+                            >
+                                Add language
+                            </Button>
+                        </div>
+                    </>
+                )}
             </Card>
             <Card title="Frontend sign-ups">
                 <Checkbox

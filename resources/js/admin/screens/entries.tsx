@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, query, type Json } from '../api';
 import { EntryPicker, FieldSet, MediaPicker, RichText } from '../fields';
-import { allows, useSession } from '../session';
+import { allows, languagesOf, useSession } from '../session';
 import {
     Badge,
     Button,
@@ -37,7 +37,9 @@ export function Entries({ type }: { type: Json }) {
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [status, setStatus] = useState('');
-    const { data, error } = useLoad(`/entries${query({ post_type: type.slug, page, search, status })}`);
+    const [language, setLanguage] = useState('');
+    const languages = languagesOf(useSession());
+    const { data, error } = useLoad(`/entries${query({ post_type: type.slug, page, search, status, language })}`);
 
     return (
         <div className="flex flex-col gap-4">
@@ -76,6 +78,24 @@ export function Entries({ type }: { type: Json }) {
                         </option>
                     ))}
                 </Select>
+                {languages.length > 0 && (
+                    <Select
+                        className="max-w-44"
+                        value={language}
+                        aria-label="Language"
+                        onChange={(value) => {
+                            setLanguage(value);
+                            setPage(1);
+                        }}
+                    >
+                        <option value="">Any language</option>
+                        {languages.map((option) => (
+                            <option key={option.code} value={option.code}>
+                                {option.name}
+                            </option>
+                        ))}
+                    </Select>
+                )}
             </div>
             {data ? (
                 <>
@@ -99,6 +119,9 @@ export function Entries({ type }: { type: Json }) {
                                 render: (row) => <code className="text-xs text-zinc-600">{row.path}</code>,
                             },
                             { label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+                            ...(languages.length > 0
+                                ? [{ label: 'Language', render: (row: Json) => <Badge>{row.language}</Badge> }]
+                                : []),
                             { label: 'Author', render: (row) => row.author?.name ?? '' },
                             { label: 'Updated', render: (row) => formatDate(row.updated_at) },
                         ]}
@@ -137,6 +160,9 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
     const [terms, setTerms] = useState<Record<string, number[]>>({});
     const [saves, setSaves] = useState(0);
     const { run, busy } = useAction();
+    const languages = languagesOf(session);
+    const language: string = entry?.language || languages[0]?.code || '';
+    const translations: Json[] = loaded?.translations ?? [];
 
     useEffect(() => {
         if (loaded) {
@@ -213,6 +239,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                 seo,
                 terms,
                 published_at: entry.published_at ?? null,
+                ...(languages.length > 0 ? { language } : {}),
             };
 
             if (id) {
@@ -224,6 +251,23 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                 router.visit(`/admin/entries/${type.slug}/${created.data.id}`);
             }
         }, 'Saved.');
+
+    const translate = (code: string) =>
+        run(async () => {
+            const created = await api('POST', '/entries', {
+                post_type: type.slug,
+                title: entry.title,
+                content: entry.content,
+                excerpt: entry.excerpt,
+                featured_media_id: entry.featured_media_id ?? null,
+                template: entry.template || null,
+                menu_order: Number(entry.menu_order ?? 0),
+                fields: entry.fields ?? {},
+                language: code,
+                translation_of: id,
+            });
+            router.visit(`/admin/entries/${type.slug}/${created.data.id}`);
+        }, 'Translation started as a draft.');
 
     const remove = (force: boolean) => {
         if (!force || window.confirm('Delete this entry for good?')) {
@@ -419,6 +463,66 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                             />
                         </Card>
                     ))}
+                    {languages.length > 0 && (
+                        <Card title="Language">
+                            <Labeled label="This entry is in">
+                                <Select value={language} onChange={(value) => set({ language: value })}>
+                                    {languages.map((option) => (
+                                        <option
+                                            key={option.code}
+                                            value={option.code}
+                                            disabled={translations.some((other) => other.language === option.code)}
+                                        >
+                                            {option.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Labeled>
+                            {id ? (
+                                <ul className="flex flex-col gap-2">
+                                    {languages
+                                        .filter((option) => option.code !== language)
+                                        .map((option) => {
+                                            const translation = translations.find(
+                                                (other) => other.language === option.code,
+                                            );
+
+                                            return (
+                                                <li
+                                                    key={option.code}
+                                                    className="flex items-center justify-between gap-2 text-sm"
+                                                >
+                                                    <span className="min-w-0">
+                                                        <span className="font-medium">{option.name}</span>
+                                                        {translation && (
+                                                            <span className="block truncate text-xs text-zinc-500">
+                                                                {translation.title} ({translation.status})
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    {translation ? (
+                                                        <LinkButton
+                                                            href={`/admin/entries/${type.slug}/${translation.id}`}
+                                                        >
+                                                            Edit
+                                                        </LinkButton>
+                                                    ) : (
+                                                        <Button
+                                                            disabled={busy}
+                                                            onClick={() => void translate(option.code)}
+                                                        >
+                                                            Translate
+                                                        </Button>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                </ul>
+                            ) : (
+                                <p className="text-xs text-zinc-500">Save this entry to add translations.</p>
+                            )}
+                        </Card>
+                    )}
                     <Card title="Attributes">
                         {type.hierarchical && (
                             <Labeled label="Parent">

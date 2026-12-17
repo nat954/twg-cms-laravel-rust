@@ -1,11 +1,12 @@
 use laravel::auth::Auth;
-use laravel::db::{self, col};
+use laravel::db::{self, Builder, col};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use super::previewing;
 use crate::cms::cache;
 use crate::cms::content::Presenter;
+use crate::cms::languages::Languages;
 use crate::cms::seo::{self, SeoSettings};
 use crate::models::{Entry, EntryStatus, PostType, Setting, Term, User};
 
@@ -37,6 +38,8 @@ pub struct EntryFilters {
     taxonomy: Option<String>,
     /// Comma-separated term slugs or IDs.
     term: Option<String>,
+    /// With several languages on: a language code, or `all`. Defaults to the default language.
+    lang: Option<String>,
     #[default]
     preview: bool,
 }
@@ -53,7 +56,12 @@ pub async fn index(
     cache::respond(&request, key, async {
         let post_type = public_post_type(&post_type).await?;
 
+        let presenter = Presenter::load(preview).await?;
         let mut query = Entry::query().filter(Entry::post_type.eq(&post_type.slug));
+
+        if let Some(code) = presenter.languages.wanted(filters.lang.as_deref()) {
+            query = in_language(query, &presenter.languages, code);
+        }
 
         query = if preview {
             query.filter(Entry::status.ne(EntryStatus::Trash))
@@ -136,7 +144,7 @@ pub async fn index(
             .await?;
 
         Ok(json!({
-            "data": Presenter::load(preview).await?.entries(&entries).await?,
+            "data": presenter.entries(&entries).await?,
             "meta": {
                 "total": total,
                 "page": filters.page,
@@ -150,6 +158,8 @@ pub async fn index(
 
 #[laravel::query]
 pub struct Preview {
+    /// Which translation to prefer when several entries share a slug.
+    lang: Option<String>,
     #[default]
     preview: bool,
 }
@@ -162,7 +172,7 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Response> {
     let preview = previewing(&auth, &request, query.preview).await?;
-    let key = (!preview).then(|| format!("entry:{post_type}:{entry}"));
+    let key = (!preview).then(|| format!("entry:{post_type}:{entry}:{:?}", query.lang));
 
     cache::respond(&request, key, async {
         let post_type = public_post_type(&post_type).await?;
@@ -171,11 +181,16 @@ pub async fn show(
         let found = match entry.parse::<u64>() {
             Ok(id) => by_type.filter(Entry::id.eq(id)).first().await?,
             Err(_) => {
-                by_type
-                    .filter(Entry::slug.eq(&entry))
-                    .order_by(Entry::id)
-                    .first()
-                    .await?
+                let languages = Languages::load().await?;
+                let by_slug = by_type.filter(Entry::slug.eq(&entry));
+
+                match query.lang.as_deref().filter(|code| languages.knows(code)) {
+                    Some(code) => in_language(by_slug, &languages, code),
+                    None => by_slug,
+                }
+                .order_by(Entry::id)
+                .first()
+                .await?
             }
         };
 
@@ -212,6 +227,15 @@ async fn term_ids(taxonomy: &str, wanted: &str) -> laravel::Result<Vec<u64>> {
     Ok(ids)
 }
 
+/// Narrows a query to one language. Entries without a language are in the default one.
+fn in_language(query: Builder<Entry>, languages: &Languages, code: &str) -> Builder<Entry> {
+    if languages.is_default(Some(code)) {
+        query.filter(Entry::language.is_null() | Entry::language.eq(code))
+    } else {
+        query.filter(Entry::language.eq(code))
+    }
+}
+
 pub(crate) fn visible(entry: &Entry, preview: bool) -> bool {
     if preview {
         entry.status != EntryStatus::Trash
@@ -228,7 +252,39 @@ pub(crate) async fn detailed(entry: &Entry, preview: bool) -> laravel::Result<Va
     let mut presented = presenter.entry(entry).await?;
     presented["seo"] = seo::head(entry, &presenter, &settings).await?;
 
+    if presenter.languages.enabled() {
+        presented["seo"]["alternates"] = alternates(&presented, &presenter.languages);
+    }
+
     Ok(presented)
+}
+
+/// The `hreflang` links for an entry and its translations. `x-default` points
+/// at the version in the default language.
+fn alternates(presented: &Value, languages: &Languages) -> Value {
+    let mut versions = vec![(
+        presented["language"].as_str().unwrap_or_default().to_owned(),
+        presented["url"].clone(),
+    )];
+
+    if let Some(translations) = presented["translations"].as_object() {
+        versions.extend(
+            translations
+                .iter()
+                .map(|(code, translation)| (code.clone(), translation["url"].clone())),
+        );
+    }
+
+    let mut alternates: Vec<Value> = versions
+        .iter()
+        .map(|(code, url)| json!({ "hreflang": languages.hreflang(code), "href": url }))
+        .collect();
+
+    if let Some((_, url)) = versions.iter().find(|(code, _)| code == languages.default_code()) {
+        alternates.push(json!({ "hreflang": "x-default", "href": url }));
+    }
+
+    Value::Array(alternates)
 }
 
 async fn public_post_type(slug: &str) -> laravel::Result<PostType> {

@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cms::cache::ContentCache;
 use crate::cms::fields::{self, FieldDefinition, References, Resolved};
+use crate::cms::languages::Languages;
 use crate::cms::live::LiveUpdates;
 use crate::cms::location::{Location, Target};
 use crate::cms::settings::{General, absolute_url};
@@ -84,6 +85,9 @@ pub fn entry_location<'a>(entry: &'a Entry, general: &General) -> Location<'a> {
 pub struct Presenter {
     pub schema: Schema,
     pub general: General,
+    pub languages: Languages,
+    /// The translation group of the front page, whose translations answer at `/{code}`.
+    front_page_group: Option<u64>,
     pub post_types: HashMap<String, PostType>,
     pub taxonomies: HashMap<String, Taxonomy>,
     /// Whether drafts and private entries may appear in the output.
@@ -95,9 +99,17 @@ impl Presenter {
         let (schema, general, post_types, taxonomies) =
             task::try_join!(Schema::load(), General::read(), PostType::all(), Taxonomy::all())?;
 
+        let languages = Languages::of(&general);
+        let front_page_group = match general.front_page_id {
+            Some(id) if languages.enabled() => Entry::find(id).await?.and_then(|entry| entry.translation_group),
+            _ => None,
+        };
+
         Ok(Self {
             schema,
             general,
+            languages,
+            front_page_group,
             post_types: post_types
                 .into_iter()
                 .map(|post_type| (post_type.slug.clone(), post_type))
@@ -126,12 +138,13 @@ impl Presenter {
 
         let resolved = self.resolve(references).await?;
         let filed = terms::of_entries(&entries.iter().map(|entry| entry.id).collect::<Vec<_>>()).await?;
+        let translations = self.translations(entries).await?;
 
         let presented = entries
             .iter()
             .zip(&fields)
             .map(|(entry, fields)| {
-                json!({
+                let mut presented = json!({
                     "id": entry.id,
                     "type": entry.post_type,
                     "status": entry.status,
@@ -147,11 +160,32 @@ impl Presenter {
                     "author": entry.author_id.and_then(|id| resolved.users.get(&id)),
                     "featured_media": entry.featured_media_id.and_then(|id| resolved.media.get(&id)),
                     "fields": fields::format(fields, &entry.fields, &resolved),
-                    "terms": terms::grouped(filed.get(&entry.id).map(Vec::as_slice).unwrap_or_default(), &self.taxonomies),
+                    "terms": terms::grouped(filed.get(&entry.id).map(Vec::as_slice).unwrap_or_default(), &self.taxonomies, &self.languages),
                     "published_at": entry.published_at,
                     "created_at": entry.created_at,
                     "updated_at": entry.updated_at,
-                })
+                });
+
+                if self.languages.enabled() {
+                    presented["language"] = json!(self.languages.code_of(entry.language.as_deref()));
+                    presented["translations"] = Value::Object(
+                        entry
+                            .translation_group
+                            .and_then(|group| translations.get(&group))
+                            .into_iter()
+                            .flatten()
+                            .filter(|sibling| sibling.id != entry.id)
+                            .map(|sibling| {
+                                (
+                                    self.languages.code_of(sibling.language.as_deref()).to_owned(),
+                                    self.entry_summary(sibling),
+                                )
+                            })
+                            .collect(),
+                    );
+                }
+
+                presented
             })
             .collect();
 
@@ -164,13 +198,59 @@ impl Presenter {
         Ok(presented.pop().unwrap_or(Value::Null))
     }
 
-    /// The front page answers at `/`, wherever its own slug would put it.
+    /// The readable translations of the given entries, by translation group.
+    async fn translations(&self, entries: &[Entry]) -> laravel::Result<HashMap<u64, Vec<Entry>>> {
+        let mut translations: HashMap<u64, Vec<Entry>> = HashMap::new();
+        let groups: Vec<u64> = entries.iter().filter_map(|entry| entry.translation_group).collect();
+
+        if !self.languages.enabled() || groups.is_empty() {
+            return Ok(translations);
+        }
+
+        for entry in Entry::query()
+            .filter(Entry::translation_group.is_in(groups))
+            .order_by(Entry::id)
+            .get()
+            .await?
+        {
+            if let Some(group) = entry.translation_group
+                && (self.include_private || entry.is_live())
+            {
+                translations.entry(group).or_default().push(entry);
+            }
+        }
+
+        Ok(translations)
+    }
+
+    /// The front page answers at `/`, wherever its own slug would put it, and
+    /// its translations answer at `/{code}`.
     pub fn public_path(&self, entry: &Entry) -> String {
         if self.general.front_page_id == Some(entry.id) {
-            "/".to_owned()
-        } else {
-            entry.path.clone()
+            return "/".to_owned();
         }
+
+        if self.front_page_group.is_some() && entry.translation_group == self.front_page_group {
+            return match self.languages.prefix(entry.language.as_deref()) {
+                prefix if prefix.is_empty() => "/".to_owned(),
+                prefix => prefix,
+            };
+        }
+
+        entry.path.clone()
+    }
+
+    /// The translation of the front page in a language, when there is one.
+    pub async fn front_page_in(&self, language: &str) -> laravel::Result<Option<Entry>> {
+        let Some(group) = self.front_page_group else {
+            return Ok(None);
+        };
+
+        Entry::query()
+            .filter(Entry::translation_group.eq(group))
+            .filter(Entry::language.eq(language))
+            .first()
+            .await
     }
 
     pub async fn menu(&self, menu: &Menu) -> laravel::Result<Value> {
@@ -196,6 +276,7 @@ impl Presenter {
             "id": menu.id,
             "slug": menu.slug,
             "name": menu.name,
+            "language": self.languages.enabled().then(|| self.languages.code_of(menu.language.as_deref())),
             "location": menu.location,
             "fields": fields::format(&menu_fields, &menu.fields, &resolved),
             "items": present_menu_items(&menu.items, &item_fields, &resolved),
@@ -378,10 +459,12 @@ pub fn normalize_path(path: &str) -> String {
     format!("/{}", segments.join("/"))
 }
 
-pub fn path_for(post_type: &PostType, slug: &str, parent: Option<&Entry>) -> String {
+/// `prefix` is the entry's language prefix: nothing, or `/{code}`. A child
+/// takes its place from its parent's path, which already carries one.
+pub fn path_for(post_type: &PostType, slug: &str, parent: Option<&Entry>, prefix: &str) -> String {
     match parent {
         Some(parent) if post_type.hierarchical => format!("{}/{slug}", parent.path.trim_end_matches('/')),
-        _ => format!("{}/{slug}", post_type.base_path()),
+        _ => format!("{prefix}{}/{slug}", post_type.base_path()),
     }
 }
 
@@ -390,6 +473,7 @@ pub async fn unique_slug(
     post_type: &PostType,
     wanted: &str,
     parent: Option<&Entry>,
+    prefix: &str,
     ignoring: Option<u64>,
 ) -> laravel::Result<(String, String)> {
     let base = match wanted.ascii().slug() {
@@ -403,7 +487,7 @@ pub async fn unique_slug(
         } else {
             format!("{base}-{attempt}")
         };
-        let path = path_for(post_type, &slug, parent);
+        let path = path_for(post_type, &slug, parent, prefix);
 
         let taken = Entry::query()
             .filter(Entry::path.eq(&path))
@@ -429,7 +513,7 @@ pub async fn refresh_descendant_paths(parent: &Entry, post_types: &HashMap<Strin
                 continue;
             };
 
-            let path = path_for(post_type, &child.slug, Some(&parent));
+            let path = path_for(post_type, &child.slug, Some(&parent), "");
 
             if path != child.path {
                 update!(child { path }).await?;

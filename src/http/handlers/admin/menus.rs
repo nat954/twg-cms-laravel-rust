@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::reject_invalid_fields;
 use crate::cms::content::{self, Schema};
 use crate::cms::fields::{self, FieldDefinition, FieldErrors};
+use crate::cms::languages::Languages;
 use crate::cms::location::{Location, Target};
 use crate::models::{Menu, MenuItem};
 
@@ -41,6 +42,8 @@ pub struct MenuInput {
     slug: Option<String>,
     #[validate(max_length(80))]
     location: Option<String>,
+    #[validate(max_length(20))]
+    language: Option<String>,
     #[serde(default)]
     items: Value,
     #[serde(default)]
@@ -54,7 +57,8 @@ pub async fn store(Valid(input): Valid<MenuInput>) -> laravel::Result<(StatusCod
         invalid!(slug => "Choose a slug no other menu uses.");
     }
 
-    release_location(input.location.as_deref(), None).await?;
+    let language = Languages::load().await?.stored(input.language.as_deref());
+    release_location(input.location.as_deref(), language.as_deref(), None).await?;
 
     let (items, fields) = contents(&input, &slug).await?;
     let menu = create!(Menu {
@@ -62,7 +66,8 @@ pub async fn store(Valid(input): Valid<MenuInput>) -> laravel::Result<(StatusCod
         name: &input.name,
         location: input.location.clone(),
         items,
-        fields
+        fields,
+        language,
     })
     .await?;
 
@@ -72,7 +77,8 @@ pub async fn store(Valid(input): Valid<MenuInput>) -> laravel::Result<(StatusCod
 }
 
 pub async fn update(mut menu: Menu, Valid(input): Valid<MenuInput>) -> laravel::Result<Json<Value>> {
-    release_location(input.location.as_deref(), Some(menu.id)).await?;
+    let language = Languages::load().await?.stored(input.language.as_deref());
+    release_location(input.location.as_deref(), language.as_deref(), Some(menu.id)).await?;
 
     let (items, fields) = contents(&input, &menu.slug).await?;
 
@@ -80,7 +86,8 @@ pub async fn update(mut menu: Menu, Valid(input): Valid<MenuInput>) -> laravel::
         name: &input.name,
         location: input.location.clone(),
         items,
-        fields
+        fields,
+        language,
     })
     .await?;
 
@@ -99,8 +106,9 @@ pub async fn destroy(menu: Menu) -> laravel::Result<NoContent> {
     Ok(NoContent)
 }
 
-/// A location shows one menu, so assigning it takes it from whichever menu had it.
-async fn release_location(location: Option<&str>, keeping: Option<u64>) -> laravel::Result<()> {
+/// A location shows one menu per language, so assigning it takes it from
+/// whichever menu had it in that language.
+async fn release_location(location: Option<&str>, language: Option<&str>, keeping: Option<u64>) -> laravel::Result<()> {
     let Some(location) = location else {
         return Ok(());
     };
@@ -111,7 +119,10 @@ async fn release_location(location: Option<&str>, keeping: Option<u64>) -> larav
         .get()
         .await?;
 
-    for mut holder in holders {
+    for mut holder in holders
+        .into_iter()
+        .filter(|holder| holder.language.as_deref() == language)
+    {
         update!(holder {
             location: None::<String>
         })

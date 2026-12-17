@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::{Listing, reject_invalid_fields};
 use crate::cms::content::{self, Schema};
 use crate::cms::fields::{self, FieldErrors};
+use crate::cms::languages::Languages;
 use crate::cms::terms;
 use crate::models::{Taxonomy, Term};
 
@@ -73,6 +74,10 @@ pub struct TermInput {
     parent_id: Option<u64>,
     #[serde(default)]
     fields: Value,
+    #[validate(max_length(20))]
+    language: Option<String>,
+    /// The term this one translates.
+    translation_of: Option<u64>,
 }
 
 pub async fn store(Valid(input): Valid<TermInput>) -> laravel::Result<(StatusCode, Json<Value>)> {
@@ -83,6 +88,7 @@ pub async fn store(Valid(input): Valid<TermInput>) -> laravel::Result<(StatusCod
     let slug = free_slug(&taxonomy, input.slug.as_deref().unwrap_or(&input.name), None).await?;
     let parent_id = parent_in(&taxonomy, input.parent_id, None).await?;
     let fields = field_values(&taxonomy, &input.fields).await?;
+    let (language, translation_group) = translation(&input, &taxonomy, None).await?;
 
     let term = create!(Term {
         taxonomy,
@@ -91,6 +97,8 @@ pub async fn store(Valid(input): Valid<TermInput>) -> laravel::Result<(StatusCod
         slug,
         description: input.description.clone(),
         fields,
+        language,
+        translation_group,
     })
     .await?;
 
@@ -108,6 +116,7 @@ pub async fn update(mut term: Term, Valid(input): Valid<TermInput>) -> laravel::
     .await?;
     let parent_id = parent_in(&term.taxonomy, input.parent_id, Some(term.id)).await?;
     let fields = field_values(&term.taxonomy, &input.fields).await?;
+    let (language, translation_group) = translation(&input, &term.taxonomy, Some(&term)).await?;
 
     update!(term {
         parent_id,
@@ -115,6 +124,8 @@ pub async fn update(mut term: Term, Valid(input): Valid<TermInput>) -> laravel::
         slug,
         description: input.description.clone(),
         fields,
+        language,
+        translation_group,
     })
     .await?;
 
@@ -131,6 +142,62 @@ pub async fn destroy(term: Term) -> laravel::Result<NoContent> {
     content::changed("term", "deleted", id, None).await?;
 
     Ok(NoContent)
+}
+
+/// The language and translation group a submitted term ends up with.
+async fn translation(
+    input: &TermInput,
+    taxonomy: &str,
+    term: Option<&Term>,
+) -> laravel::Result<(Option<String>, Option<u64>)> {
+    let languages = Languages::load().await?;
+
+    if !languages.enabled() {
+        return Ok((
+            term.and_then(|term| term.language.clone()),
+            term.and_then(|term| term.translation_group),
+        ));
+    }
+
+    if let Some(code) = input.language.as_deref()
+        && !languages.knows(code)
+    {
+        invalid!(language => "This is not one of the site's languages.");
+    }
+    let language = languages.stored(input.language.as_deref());
+
+    let Some(source_id) = input.translation_of else {
+        return Ok((language, term.and_then(|term| term.translation_group)));
+    };
+
+    let source = Term::find(source_id)
+        .await?
+        .filter(|source| source.taxonomy == taxonomy && Some(source.id) != term.map(|term| term.id));
+    let Some(mut source) = source else {
+        invalid!(translation_of => "The original must be another term of the same taxonomy.");
+    };
+
+    let group = source.translation_group.unwrap_or(source.id);
+    let taken = Term::query()
+        .filter(Term::translation_group.eq(group) | Term::id.eq(source.id))
+        .filter(Term::id.ne(term.map(|term| term.id).unwrap_or_default()))
+        .get()
+        .await?
+        .iter()
+        .any(|sibling| languages.code_of(sibling.language.as_deref()) == languages.code_of(language.as_deref()));
+
+    if taken {
+        invalid!(language => "That term already exists in this language.");
+    }
+
+    if source.translation_group.is_none() {
+        update!(source {
+            translation_group: group
+        })
+        .await?;
+    }
+
+    Ok((language, Some(group)))
 }
 
 async fn free_slug(taxonomy: &str, wanted: &str, ignoring: Option<u64>) -> laravel::Result<String> {

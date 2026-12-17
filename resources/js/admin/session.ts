@@ -24,6 +24,29 @@ export function useSession(): Session {
     return session;
 }
 
+export interface SiteLanguage {
+    code: string;
+    name: string;
+}
+
+/** The site's languages, default first. Empty unless several languages are on. */
+export function languagesOf(session: Session): SiteLanguage[] {
+    const general = session.general;
+
+    if (!general.multilingual) {
+        return [];
+    }
+
+    const listed: SiteLanguage[] = (general.languages ?? []).filter((language: SiteLanguage) => language.code);
+    const fallback = { code: general.language, name: String(general.language).toUpperCase() };
+    const first = listed.find((language) => language.code === general.language) ?? fallback;
+
+    return [first, ...listed.filter((language) => language.code !== general.language)].map((language) => ({
+        code: language.code,
+        name: language.name || language.code.toUpperCase(),
+    }));
+}
+
 export function allows(session: Session, capability: string): boolean {
     return session.capabilities.includes('*') || session.capabilities.includes(capability);
 }

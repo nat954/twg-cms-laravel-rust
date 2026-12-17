@@ -35,11 +35,19 @@ pub async fn show(auth: Auth<User>, Query(lookup): Query<Lookup>, request: Reque
             Entry::first_where(Entry::path.eq(&path)).await?
         };
 
+        let presenter = Presenter::load(false).await?;
+        let (language, rest) = presenter.languages.split(&path);
+
+        let entry = match entry {
+            None if rest == "/" && path != "/" => presenter.front_page_in(language).await?,
+            entry => entry,
+        };
+
         if let Some(entry) = entry.filter(|entry| visible(entry, preview)) {
             return Ok(json!({ "type": "entry", "data": detailed(&entry, preview).await? }));
         }
 
-        if let Some(term) = term_at(&path).await? {
+        if let Some(term) = term_at(&presenter, language, rest).await? {
             return Ok(json!({ "type": "term", "data": term }));
         }
 
@@ -58,12 +66,11 @@ pub async fn show(auth: Auth<User>, Query(lookup): Query<Lookup>, request: Reque
 }
 
 /// A term's archive lives at its taxonomy's base path followed by its slug.
-async fn term_at(path: &str) -> laravel::Result<Option<Value>> {
+async fn term_at(presenter: &Presenter, language: &str, path: &str) -> laravel::Result<Option<Value>> {
     let Some((base, slug)) = path.rsplit_once('/') else {
         return Ok(None);
     };
 
-    let presenter = Presenter::load(false).await?;
     let Some(taxonomy) = presenter
         .taxonomies
         .values()
@@ -77,7 +84,7 @@ async fn term_at(path: &str) -> laravel::Result<Option<Value>> {
         .filter(Term::slug.eq(slug))
         .first()
         .await?;
-    let Some(term) = term else {
+    let Some(term) = term.filter(|term| presenter.languages.code_of(term.language.as_deref()) == language) else {
         return Ok(None);
     };
 
@@ -87,7 +94,7 @@ async fn term_at(path: &str) -> laravel::Result<Option<Value>> {
         .copied()
         .unwrap_or_default();
 
-    Ok(Some(terms::present(&presenter, taxonomy, &term, count).await?))
+    Ok(Some(terms::present(presenter, taxonomy, &term, count).await?))
 }
 
 async fn redirect_for(path: &str) -> laravel::Result<Option<(Redirect, String)>> {

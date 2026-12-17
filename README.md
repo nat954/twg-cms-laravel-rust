@@ -83,6 +83,16 @@ Add `preview=1` to see drafts, with a token whose user may read private entries.
 
 Custom field values come back ready to render: images and files as objects with a URL, dimensions, `sizes` and `srcset`, relationships as entry summaries, repeaters and flexible content as arrays.
 
+### Several languages
+
+Translations are off by default. Turn them on under Settings, Languages, and list the site's languages.
+
+- Entries, terms, and menus each have a language. Translations of one entry or term are linked to each other.
+- Content in the default language keeps its addresses. Other languages live under their code, such as `/fr/about`, and the front page's translation answers at `/fr`.
+- `GET /api/v1/entries/{type}` and `/terms/{taxonomy}` return the default language unless you pass `?lang=fr` or `?lang=all`.
+- `GET /api/v1/menus/{location}?lang=fr` and `/site?lang=fr` return that language's menus, falling back to the default language's.
+- Each entry carries `language`, `translations` (by language code), and `seo.alternates` for `hreflang` tags.
+
 ### Frontend logins
 
 | Request | Purpose |

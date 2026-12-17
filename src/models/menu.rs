@@ -14,6 +14,7 @@ pub struct Menu {
     pub items: Json<Vec<MenuItem>>,
     #[default]
     pub fields: Value,
+    pub language: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
