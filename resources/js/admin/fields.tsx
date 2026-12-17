@@ -16,9 +16,19 @@ export interface FieldDefinition {
     max?: number;
     post_type?: string[];
     sub_fields?: FieldDefinition[];
-    layouts?: { key: string; name: string; label: string; sub_fields: FieldDefinition[] }[];
+    layouts?: Layout[];
     button_label?: string;
     message?: string;
+}
+
+export interface Layout {
+    key: string;
+    name: string;
+    label: string;
+    sub_fields: FieldDefinition[];
+    /** A media id. The key matches ACF Extended, so its exports keep their thumbnails. */
+    acfe_flexible_thumbnail?: Json;
+    acfe_flexible_category?: string[];
 }
 
 type Values = Record<string, Json>;
@@ -305,47 +315,195 @@ function Flexible({
     onChange: (rows: Values[]) => void;
 }) {
     const layouts = field.layouts ?? [];
+    const [choosing, setChoosing] = useState(false);
+    const [collapsed, setCollapsed] = useState<number[]>([]);
+
+    const reorder = (next: Values[]) => {
+        setCollapsed([]);
+        onChange(next);
+    };
 
     return (
         <div className="flex flex-col gap-2">
             {rows.map((row, index) => {
                 const layout = layouts.find((candidate) => candidate.name === row.acf_fc_layout);
+                const closed = collapsed.includes(index);
 
                 return (
-                    <Nested key={index}>
-                        <div className="mb-2 flex items-center justify-between">
-                            <span className="text-xs font-semibold text-zinc-700">
-                                {layout?.label || row.acf_fc_layout}
-                            </span>
-                            <RowTools
-                                index={index}
-                                count={rows.length}
-                                onMove={(to) => onChange(moved(rows, index, to))}
-                                onRemove={() => onChange(rows.filter((_, at) => at !== index))}
-                            />
+                    <div key={index} className="overflow-hidden rounded-md border border-zinc-200 bg-white">
+                        <div className="flex items-center justify-between gap-2 border-l-4 border-l-emerald-500 bg-zinc-100 py-1.5 pr-2 pl-3">
+                            <button
+                                type="button"
+                                aria-expanded={!closed}
+                                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                                onClick={() =>
+                                    setCollapsed(
+                                        closed ? collapsed.filter((at) => at !== index) : [...collapsed, index],
+                                    )
+                                }
+                            >
+                                <LayoutThumbnail
+                                    id={layout?.acfe_flexible_thumbnail}
+                                    label={layout?.label}
+                                    className="h-8 w-12 shrink-0 rounded"
+                                />
+                                <span className="truncate text-sm font-semibold text-zinc-800">
+                                    {layout?.label || row.acf_fc_layout}
+                                </span>
+                                <span className="text-xs text-zinc-500">{closed ? 'Show' : 'Hide'}</span>
+                            </button>
+                            <div className="flex gap-1">
+                                <Button
+                                    variant="ghost"
+                                    aria-label="Duplicate"
+                                    title="Duplicate"
+                                    onClick={() =>
+                                        reorder([
+                                            ...rows.slice(0, index + 1),
+                                            structuredClone(row),
+                                            ...rows.slice(index + 1),
+                                        ])
+                                    }
+                                >
+                                    ⧉
+                                </Button>
+                                <RowTools
+                                    index={index}
+                                    count={rows.length}
+                                    onMove={(to) => reorder(moved(rows, index, to))}
+                                    onRemove={() => reorder(rows.filter((_, at) => at !== index))}
+                                />
+                            </div>
                         </div>
-                        <FieldSet
-                            fields={layout?.sub_fields ?? []}
-                            values={row}
-                            onChange={(values) =>
-                                onChange(
-                                    rows.map((existing, at) =>
-                                        at === index ? { ...values, acf_fc_layout: row.acf_fc_layout } : existing,
-                                    ),
-                                )
-                            }
-                        />
-                    </Nested>
+                        {!closed && (
+                            <div className="border-t border-zinc-200 p-3">
+                                <FieldSet
+                                    fields={layout?.sub_fields ?? []}
+                                    values={row}
+                                    onChange={(values) =>
+                                        onChange(
+                                            rows.map((existing, at) =>
+                                                at === index
+                                                    ? { ...values, acf_fc_layout: row.acf_fc_layout }
+                                                    : existing,
+                                            ),
+                                        )
+                                    }
+                                />
+                            </div>
+                        )}
+                    </div>
                 );
             })}
-            <div className="flex flex-wrap gap-2">
-                {layouts.map((layout) => (
-                    <Button key={layout.name} onClick={() => onChange([...rows, { acf_fc_layout: layout.name }])}>
-                        + {layout.label || layout.name}
-                    </Button>
-                ))}
+            <div>
+                <Button onClick={() => setChoosing(true)}>+ {field.button_label || 'Add layout'}</Button>
             </div>
+            {choosing && (
+                <LayoutChooser
+                    layouts={layouts}
+                    onClose={() => setChoosing(false)}
+                    onPick={(layout) => {
+                        onChange([...rows, { acf_fc_layout: layout.name }]);
+                        setChoosing(false);
+                    }}
+                />
+            )}
         </div>
+    );
+}
+
+function LayoutChooser({
+    layouts,
+    onPick,
+    onClose,
+}: {
+    layouts: Layout[];
+    onPick: (layout: Layout) => void;
+    onClose: () => void;
+}) {
+    const [search, setSearch] = useState('');
+    const [category, setCategory] = useState<string | null>(null);
+    const categories = [...new Set(layouts.flatMap((layout) => layout.acfe_flexible_category ?? []))].sort();
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = layouts.filter((layout) => {
+        const haystack = `${layout.label} ${layout.name}`.toLowerCase();
+
+        return (
+            words.every((word) => haystack.includes(word)) &&
+            (category === null || (layout.acfe_flexible_category ?? []).includes(category))
+        );
+    });
+
+    return (
+        <Modal title="Add a layout" onClose={onClose} wide>
+            <div className="flex flex-col gap-3">
+                <Input
+                    autoFocus
+                    placeholder="Search layouts…"
+                    aria-label="Search layouts"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                />
+                {categories.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                        {[null, ...categories].map((name) => (
+                            <button
+                                key={name ?? ''}
+                                type="button"
+                                aria-pressed={category === name}
+                                onClick={() => setCategory(name)}
+                                className={`rounded-full px-3 py-1 text-xs font-medium ${category === name ? 'bg-emerald-700 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}
+                            >
+                                {name ?? 'All'}
+                            </button>
+                        ))}
+                    </div>
+                )}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                    {matches.map((layout) => (
+                        <button
+                            key={layout.key || layout.name}
+                            type="button"
+                            onClick={() => onPick(layout)}
+                            className="overflow-hidden rounded-md border border-zinc-200 bg-white text-left hover:border-emerald-600 hover:shadow focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:outline-none"
+                        >
+                            <LayoutThumbnail
+                                id={layout.acfe_flexible_thumbnail}
+                                label={layout.label}
+                                className="aspect-video w-full text-2xl"
+                            />
+                            <span className="block truncate border-t border-zinc-200 px-2.5 py-2 text-sm font-medium text-zinc-800">
+                                {layout.label || layout.name}
+                            </span>
+                        </button>
+                    ))}
+                </div>
+                {matches.length === 0 && <p className="py-6 text-center text-sm text-zinc-500">No layouts match.</p>}
+            </div>
+        </Modal>
+    );
+}
+
+/** The picture chosen for a layout, or its initial when it has none. */
+export function LayoutThumbnail({ id, label, className }: { id: Json; label?: string; className?: string }) {
+    const chosen = ids(id);
+    const media = useRecords(chosen, (media) => `/media/${media}`)[chosen[0]];
+
+    if (media?.mime_type?.startsWith('image/')) {
+        return (
+            <img
+                src={media.sizes?.small?.url ?? media.url}
+                alt=""
+                loading="lazy"
+                className={`object-cover ${className ?? ''}`}
+            />
+        );
+    }
+
+    return (
+        <span className={`flex items-center justify-center bg-zinc-200 font-semibold text-zinc-500 ${className ?? ''}`}>
+            {(label || '?').charAt(0).toUpperCase()}
+        </span>
     );
 }
 

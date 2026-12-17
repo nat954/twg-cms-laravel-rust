@@ -1,7 +1,7 @@
 import { Link, router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, type Json } from '../api';
-import { moved } from '../fields';
+import { LayoutThumbnail, MediaPicker, moved } from '../fields';
 import { useSession } from '../session';
 import {
     Badge,
@@ -380,7 +380,7 @@ function FieldSettings({ field, onChange }: { field: Json; onChange: (field: Jso
               .map((choice) => (choice.value === choice.label ? choice.value : `${choice.value} : ${choice.label}`))
               .join('\n')
         : '';
-    const layouts: Json[] = field.layouts ?? [];
+    const layouts: Json[] = Array.isArray(field.layouts) ? field.layouts : Object.values(field.layouts ?? {});
 
     return (
         <>
@@ -503,44 +503,128 @@ function FieldSettings({ field, onChange }: { field: Json; onChange: (field: Jso
                 </Labeled>
             )}
             {field.type === 'clone' && (
-                <Labeled label="Clone" hint="Comma separated field keys or group keys to copy in.">
-                    <Input
-                        value={(field.clone ?? []).join(', ')}
-                        onChange={(event) =>
-                            set({
-                                clone: event.target.value
-                                    .split(',')
-                                    .map((key) => key.trim())
-                                    .filter(Boolean),
-                            })
-                        }
-                    />
+                <Labeled label="Fields to clone" hint="Pick whole field groups or single fields to copy in here.">
+                    <ClonePicker chosen={field.clone ?? []} onChange={(clone) => set({ clone })} />
                 </Labeled>
             )}
             {(field.type === 'group' || field.type === 'repeater') && (
                 <Labeled label="Sub fields">
-                    <FieldBuilder fields={field.sub_fields ?? []} onChange={(sub_fields) => set({ sub_fields })} />
+                    <SubFields>
+                        <FieldBuilder fields={field.sub_fields ?? []} onChange={(sub_fields) => set({ sub_fields })} />
+                    </SubFields>
                 </Labeled>
             )}
             {field.type === 'flexible_content' && (
                 <Labeled label="Layouts">
-                    <div className="flex flex-col gap-3">
-                        {layouts.map((layout, index) => {
-                            const replace = (patch: Json) =>
-                                set({
-                                    layouts: layouts.map((existing, at) =>
-                                        at === index ? { ...layout, ...patch } : existing,
-                                    ),
-                                });
+                    <LayoutBuilder layouts={layouts} onChange={(next) => set({ layouts: next })} />
+                </Labeled>
+            )}
+        </>
+    );
+}
 
-                            return (
-                                <div
-                                    key={layout.key || index}
-                                    className="flex flex-col gap-3 rounded-md border border-zinc-200 bg-white p-3"
+function SubFields({ children }: { children: ReactNode }) {
+    return <div className="border-l-2 border-emerald-300 pl-3">{children}</div>;
+}
+
+function duplicated(node: Json, prefix: string): Json {
+    return {
+        ...node,
+        key: newKey(prefix),
+        sub_fields: node.sub_fields?.map((field: Json) => duplicated(field, 'field')),
+        layouts: node.layouts?.map((layout: Json) => duplicated(layout, 'layout')),
+    };
+}
+
+function LayoutBuilder({ layouts, onChange }: { layouts: Json[]; onChange: (layouts: Json[]) => void }) {
+    const [open, setOpen] = useState<number | null>(null);
+
+    return (
+        <div className="flex flex-col gap-3">
+            {layouts.map((layout, index) => {
+                const replace = (patch: Json) =>
+                    onChange(layouts.map((existing, at) => (at === index ? { ...layout, ...patch } : existing)));
+                const categories: string[] = layout.acfe_flexible_category ?? [];
+                const count = (layout.sub_fields ?? []).length;
+
+                return (
+                    <div
+                        key={layout.key || index}
+                        className="overflow-hidden rounded-md border border-zinc-300 bg-white shadow-sm"
+                    >
+                        <div className="flex items-center justify-between gap-2 border-l-4 border-l-emerald-600 bg-zinc-100 py-2 pr-2 pl-3">
+                            <button
+                                type="button"
+                                aria-expanded={open === index}
+                                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                                onClick={() => setOpen(open === index ? null : index)}
+                            >
+                                <LayoutThumbnail
+                                    id={layout.acfe_flexible_thumbnail}
+                                    label={layout.label}
+                                    className="h-9 w-14 shrink-0 rounded"
+                                />
+                                <span className="text-[11px] font-semibold tracking-wide text-emerald-800 uppercase">
+                                    Layout
+                                </span>
+                                <span className="truncate text-sm font-semibold text-zinc-900">
+                                    {layout.label || '(no label)'}
+                                </span>
+                                <code className="text-xs text-zinc-500">{layout.name}</code>
+                                <Badge>{count === 1 ? '1 field' : `${count} fields`}</Badge>
+                                {categories.map((category) => (
+                                    <Badge key={category}>{category}</Badge>
+                                ))}
+                            </button>
+                            <div className="flex gap-1">
+                                <Button
+                                    variant="ghost"
+                                    disabled={index === 0}
+                                    onClick={() => onChange(moved(layouts, index, index - 1))}
+                                    aria-label="Move layout up"
                                 >
-                                    <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                                    ↑
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    disabled={index === layouts.length - 1}
+                                    onClick={() => onChange(moved(layouts, index, index + 1))}
+                                    aria-label="Move layout down"
+                                >
+                                    ↓
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    title="Duplicate"
+                                    aria-label="Duplicate layout"
+                                    onClick={() =>
+                                        onChange([
+                                            ...layouts.slice(0, index + 1),
+                                            {
+                                                ...duplicated(layout, 'layout'),
+                                                label: `${layout.label ?? ''} copy`.trim(),
+                                                name: `${layout.name ?? ''}_copy`,
+                                            },
+                                            ...layouts.slice(index + 1),
+                                        ])
+                                    }
+                                >
+                                    ⧉
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    onClick={() => onChange(layouts.filter((_, at) => at !== index))}
+                                    aria-label="Remove layout"
+                                >
+                                    ✕
+                                </Button>
+                            </div>
+                        </div>
+                        {open === index && (
+                            <div className="flex flex-col gap-4 border-t border-zinc-200 p-3">
+                                <div className="grid gap-4 sm:grid-cols-3">
+                                    <Labeled label="Layout label">
                                         <Input
-                                            placeholder="Layout label"
                                             value={layout.label ?? ''}
                                             onChange={(event) =>
                                                 replace({
@@ -552,44 +636,136 @@ function FieldSettings({ field, onChange }: { field: Json; onChange: (field: Jso
                                                 })
                                             }
                                         />
+                                    </Labeled>
+                                    <Labeled label="Name" hint="The acf_fc_layout value in the API.">
                                         <Input
-                                            placeholder="Name"
                                             value={layout.name ?? ''}
                                             onChange={(event) => replace({ name: event.target.value })}
                                         />
-                                        <Button
-                                            variant="ghost"
-                                            onClick={() => set({ layouts: layouts.filter((_, at) => at !== index) })}
-                                            aria-label="Remove layout"
-                                        >
-                                            ✕
-                                        </Button>
-                                    </div>
-                                    <FieldBuilder
-                                        fields={layout.sub_fields ?? []}
-                                        onChange={(sub_fields) => replace({ sub_fields })}
-                                    />
+                                    </Labeled>
+                                    <Labeled
+                                        label="Categories"
+                                        hint="Comma separated. Used to filter the layout picker."
+                                    >
+                                        <Input
+                                            key={layout.key}
+                                            defaultValue={categories.join(', ')}
+                                            onBlur={(event) =>
+                                                replace({
+                                                    acfe_flexible_category: event.target.value
+                                                        .split(',')
+                                                        .map((category) => category.trim())
+                                                        .filter(Boolean),
+                                                })
+                                            }
+                                        />
+                                    </Labeled>
                                 </div>
-                            );
-                        })}
-                        <div>
-                            <Button
-                                onClick={() =>
-                                    set({
-                                        layouts: [
-                                            ...layouts,
-                                            { key: newKey('layout'), name: '', label: '', sub_fields: [] },
-                                        ],
-                                    })
-                                }
-                            >
-                                + Add layout
-                            </Button>
-                        </div>
+                                <Labeled label="Thumbnail" hint="Shown to editors when they choose a layout.">
+                                    <MediaPicker
+                                        value={layout.acfe_flexible_thumbnail}
+                                        onChange={(acfe_flexible_thumbnail) => replace({ acfe_flexible_thumbnail })}
+                                    />
+                                </Labeled>
+                                <Labeled label="Fields in this layout">
+                                    <SubFields>
+                                        <FieldBuilder
+                                            fields={layout.sub_fields ?? []}
+                                            onChange={(sub_fields) => replace({ sub_fields })}
+                                        />
+                                    </SubFields>
+                                </Labeled>
+                            </div>
+                        )}
                     </div>
-                </Labeled>
+                );
+            })}
+            <div>
+                <Button
+                    onClick={() => {
+                        onChange([...layouts, { key: newKey('layout'), name: '', label: '', sub_fields: [] }]);
+                        setOpen(layouts.length);
+                    }}
+                >
+                    + Add layout
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+interface Cloneable {
+    key: string;
+    label: string;
+}
+
+function cloneable(fields: Json[], trail: string[] = []): Cloneable[] {
+    return fields.flatMap((field) => {
+        const path = [...trail, field.label || field.name || field.key];
+
+        return [
+            {
+                key: field.key,
+                label: `${path.join(' › ')} (${fieldTypeNames[field.type] ?? titled(field.type ?? 'text')})`,
+            },
+            ...cloneable(field.sub_fields ?? [], path),
+            ...(field.layouts ?? []).flatMap((layout: Json) =>
+                cloneable(layout.sub_fields ?? [], [...path, layout.label || layout.name]),
+            ),
+        ].filter((entry) => entry.key);
+    });
+}
+
+function ClonePicker({ chosen, onChange }: { chosen: string[]; onChange: (chosen: string[]) => void }) {
+    const { data } = useLoad('/field-groups');
+    const groups: Json[] = data?.data ?? [];
+    const sections = groups.map((group) => ({
+        title: group.title as string,
+        entries: [{ key: group.key, label: `All fields from ${group.title}` }, ...cloneable(group.fields ?? [])],
+    }));
+    const labels = new Map(sections.flatMap((section) => section.entries.map((entry) => [entry.key, entry.label])));
+
+    return (
+        <div className="flex flex-col gap-2">
+            {chosen.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5">
+                    {chosen.map((key) => (
+                        <li
+                            key={key}
+                            className="flex items-center gap-1.5 rounded-full bg-emerald-50 py-1 pr-1.5 pl-3 text-sm text-emerald-900"
+                        >
+                            {labels.get(key) ?? key}
+                            <button
+                                type="button"
+                                aria-label={`Remove ${labels.get(key) ?? key}`}
+                                onClick={() => onChange(chosen.filter((item) => item !== key))}
+                                className="rounded-full px-1 text-xs hover:bg-emerald-100"
+                            >
+                                ✕
+                            </button>
+                        </li>
+                    ))}
+                </ul>
             )}
-        </>
+            <Select
+                value=""
+                placeholder="Search for a field group or field…"
+                aria-label="Add a field to clone"
+                onChange={(key) => onChange([...chosen, key])}
+            >
+                {sections.map((section) => (
+                    <optgroup key={section.title} label={section.title}>
+                        {section.entries
+                            .filter((entry) => !chosen.includes(entry.key))
+                            .map((entry) => (
+                                <option key={entry.key} value={entry.key}>
+                                    {entry.label}
+                                </option>
+                            ))}
+                    </optgroup>
+                ))}
+            </Select>
+        </div>
     );
 }
 

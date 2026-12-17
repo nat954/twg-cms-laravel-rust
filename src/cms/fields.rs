@@ -79,6 +79,9 @@ pub struct Layout {
     pub min: Option<f64>,
     #[serde(default, deserialize_with = "lenient::number")]
     pub max: Option<f64>,
+    /// Everything else a layout carries (thumbnail, category, display, ...).
+    #[serde(flatten)]
+    pub settings: Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

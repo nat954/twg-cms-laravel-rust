@@ -71,11 +71,20 @@ interface SelectProps {
     children: ReactNode;
     className?: string;
     disabled?: boolean;
+    placeholder?: string;
     'aria-label'?: string;
 }
 
 /** A dropdown with a search box, written like a native `<select>`. */
-export function Select({ value, onChange, children, className, disabled, 'aria-label': ariaLabel }: SelectProps) {
+export function Select({
+    value,
+    onChange,
+    children,
+    className,
+    disabled,
+    placeholder = 'Choose…',
+    'aria-label': ariaLabel,
+}: SelectProps) {
     const options = optionsFrom(children);
     const selected = options.find((option) => option.value === String(value ?? ''));
     const [open, setOpen] = useState(false);
@@ -165,7 +174,7 @@ export function Select({ value, onChange, children, className, disabled, 'aria-l
                 className={`${control} flex items-center justify-between gap-2 text-left`}
             >
                 <span className={`truncate ${selected?.value ? '' : 'text-zinc-500'}`}>
-                    {selected?.label ?? 'Choose…'}
+                    {selected?.label ?? placeholder}
                 </span>
                 <svg
                     viewBox="0 0 20 20"

@@ -280,3 +280,35 @@ async fn only_those_who_manage_fields_may_define_them(app: Application) -> larav
 
     Ok(())
 }
+
+#[laravel::test]
+async fn layouts_keep_their_thumbnail_and_categories(app: Application) -> laravel::Result<()> {
+    let (_, token) = admin_token().await?;
+
+    let saved = app
+        .post("/api/v1/admin/field-groups")
+        .token(&token)
+        .json(json!({
+            "title": "Page Builder",
+            "fields": [
+                { "label": "Sections", "name": "sections", "type": "flexible_content", "layouts": [
+                    {
+                        "name": "hero",
+                        "label": "Hero",
+                        "acfe_flexible_thumbnail": 12,
+                        "acfe_flexible_category": ["Headers"],
+                        "sub_fields": [{ "label": "Heading", "name": "heading", "type": "text" }],
+                    },
+                ] },
+            ],
+        }))
+        .await
+        .assert_created()
+        .json();
+
+    let layout = &saved["data"]["fields"][0]["layouts"][0];
+    assert_eq!(layout["acfe_flexible_thumbnail"], 12);
+    assert_eq!(layout["acfe_flexible_category"], json!(["Headers"]));
+
+    Ok(())
+}
