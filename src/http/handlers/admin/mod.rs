@@ -1,0 +1,61 @@
+//! The management API behind the admin screens. Every route here requires a
+//! signed-in user, and each group of routes a capability.
+
+pub mod entries;
+pub mod field_groups;
+pub mod media;
+pub mod menus;
+pub mod options_pages;
+pub mod post_types;
+pub mod roles;
+pub mod seo;
+pub mod session;
+pub mod settings;
+pub mod tokens;
+pub mod users;
+
+use laravel::validation::InvalidInput;
+use serde_json::{Value, json};
+
+use crate::cms::fields::FieldErrors;
+
+#[laravel::query]
+pub struct Listing {
+    #[default = 1]
+    #[validate(min_value(1))]
+    pub page: u32,
+    #[default = 20]
+    #[validate(min_value(1), max_value(200))]
+    pub per_page: u32,
+    pub search: Option<String>,
+}
+
+impl Listing {
+    pub fn offset(&self) -> u64 {
+        u64::from(self.page - 1) * u64::from(self.per_page)
+    }
+
+    pub fn meta(&self, total: u64) -> Value {
+        json!({
+            "total": total,
+            "page": self.page,
+            "per_page": self.per_page,
+            "last_page": total.div_ceil(u64::from(self.per_page)).max(1),
+        })
+    }
+}
+
+/// Reports custom field problems as validation errors under `fields.*`.
+pub(crate) fn reject_invalid_fields(errors: FieldErrors) -> laravel::Result<()> {
+    if errors.is_empty() {
+        return Ok(());
+    }
+
+    let mut invalid = InvalidInput::new();
+
+    for (path, message) in errors.0 {
+        invalid.add(path, message);
+    }
+
+    Err(invalid.into())
+}

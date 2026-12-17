@@ -1,0 +1,41 @@
+use laravel::auth::Authenticate;
+use laravel::http::middleware::Throttle;
+use laravel::prelude::*;
+
+use crate::cms::access::ApiTokens;
+use crate::http::handlers::api::{auth, entries, media, menus, options, paths, seo, site};
+use crate::http::middleware::content_access;
+use crate::routes::admin;
+
+pub fn routes(route: &mut Router) {
+    route.prefix("/v1").group(|route| {
+        route.prefix("/auth").group(|route| {
+            route.post("/login", auth::login).middleware(Throttle::per_minute(20).bucket("auth"));
+            route.post("/register", auth::register).middleware(Throttle::per_minute(10).bucket("auth"));
+
+            route.middleware(Authenticate::via::<ApiTokens>()).group(|route| {
+                route.get("/me", auth::me);
+                route.post("/logout", auth::logout);
+            });
+        });
+
+        route.prefix("/admin").middleware(Authenticate::via::<ApiTokens>()).group(admin::routes);
+
+        route
+            .middleware(Authenticate::via::<ApiTokens>().optional())
+            .middleware(content_access)
+            .group(|route| {
+                route.get("/site", site::show);
+                route.get("/resolve", paths::show);
+                route.get("/entries/{post_type}", entries::index);
+                route.get("/entries/{post_type}/{entry}", entries::show);
+                route.get("/menus", menus::index);
+                route.get("/menus/{menu}", menus::show);
+                route.get("/options", options::index);
+                route.get("/options/{page}", options::show);
+                route.get("/media/{media}", media::show);
+                route.get("/seo/sitemap", seo::sitemap);
+                route.get("/seo/redirects", seo::redirects);
+            });
+    });
+}
