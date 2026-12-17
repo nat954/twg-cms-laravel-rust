@@ -45,7 +45,7 @@ async fn menus_resolve_entry_links_and_nest(app: Application) -> laravel::Result
                     { "label": "Docs", "url": "https://example.com/docs", "target": "_blank" },
                 ] },
                 { "entry_id": draft },
-                { "label": "Contact", "url": "/contact" },
+                { "id": "", "label": "Contact", "url": "/contact", "target": "" },
             ],
         }))
         .await

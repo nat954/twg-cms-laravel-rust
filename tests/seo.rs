@@ -146,7 +146,7 @@ async fn robots_txt_follows_the_seo_settings(app: Application) -> laravel::Resul
 
     app.put("/api/v1/admin/seo/settings")
         .token(&token)
-        .json(json!({ "settings": { "robots_txt": "User-agent: *\nDisallow: /private" } }))
+        .json(json!({ "settings": { "robots_txt": "User-agent: *\nDisallow: /private", "twitter_site": "", "default_og_image": null } }))
         .await
         .assert_ok();
     app.get("/robots.txt").await.assert_see("Disallow: /private");

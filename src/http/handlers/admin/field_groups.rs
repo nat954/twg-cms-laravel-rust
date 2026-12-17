@@ -203,7 +203,7 @@ fn location(submitted: &Value) -> laravel::Result<LocationRules> {
         return Ok(Vec::new());
     }
 
-    match serde_json::from_value(submitted.clone()) {
+    match super::submitted(submitted) {
         Ok(rules) => Ok(rules),
         Err(_) => invalid!(location => "Location rules must be a list of rule groups."),
     }
@@ -216,7 +216,7 @@ fn definitions(submitted: &Value) -> laravel::Result<Vec<FieldDefinition>> {
         return Ok(Vec::new());
     }
 
-    let mut fields: Vec<FieldDefinition> = match serde_json::from_value(submitted.clone()) {
+    let mut fields: Vec<FieldDefinition> = match super::submitted(submitted) {
         Ok(fields) => fields,
         Err(error) => invalid!(fields => format!("The field definitions are not valid: {error}.")),
     };

@@ -62,6 +62,10 @@ pub async fn index(
     Ok(Json(json!({ "data": rows, "meta": listing.meta(total) })))
 }
 
+pub async fn show(media: Media) -> laravel::Result<Json<Value>> {
+    Ok(Json(json!({ "data": media_json(&media).await? })))
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Upload {

@@ -125,7 +125,7 @@ async fn contents(input: &MenuInput, slug: &str) -> laravel::Result<(Vec<MenuIte
     let mut items: Vec<MenuItem> = if input.items.is_null() {
         Vec::new()
     } else {
-        match serde_json::from_value(input.items.clone()) {
+        match super::submitted(&input.items) {
             Ok(items) => items,
             Err(error) => invalid!(items => format!("The menu items are not valid: {error}.")),
         }

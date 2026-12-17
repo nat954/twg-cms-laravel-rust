@@ -35,6 +35,7 @@ pub fn routes(route: &mut Router) {
 
         route.middleware(can("media.view")).group(|route| {
             route.get("/media", media::index);
+            route.get("/media/{media}", media::show);
             route
                 .post("/media", media::store)
                 .middleware(can("media.upload"))

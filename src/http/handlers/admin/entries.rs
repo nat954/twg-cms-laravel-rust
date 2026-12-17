@@ -432,7 +432,7 @@ fn seo_value(submitted: &Value) -> laravel::Result<Value> {
         return Ok(json!({}));
     }
 
-    let Ok(seo) = serde_json::from_value::<EntrySeo>(submitted.clone()) else {
+    let Ok(seo) = super::submitted::<EntrySeo>(submitted) else {
         invalid!(seo => "The SEO settings are not in the expected shape.");
     };
 

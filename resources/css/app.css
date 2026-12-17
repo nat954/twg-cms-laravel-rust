@@ -8,7 +8,43 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+
+/* Tailwind's reset strips the styling that rich text needs to be readable while editing. */
+.rich-text {
+    h2 {
+        font-size: 1.375rem;
+        font-weight: 600;
+        margin-block: 0.75em 0.4em;
+    }
+    h3 {
+        font-size: 1.125rem;
+        font-weight: 600;
+        margin-block: 0.75em 0.4em;
+    }
+    p,
+    ul,
+    ol,
+    blockquote {
+        margin-block: 0 0.75em;
+    }
+    ul {
+        list-style: disc;
+        padding-inline-start: 1.5em;
+    }
+    ol {
+        list-style: decimal;
+        padding-inline-start: 1.5em;
+    }
+    blockquote {
+        border-inline-start: 3px solid var(--color-zinc-300);
+        padding-inline-start: 1em;
+        color: var(--color-zinc-600);
+    }
+    a {
+        color: var(--color-emerald-700);
+        text-decoration: underline;
+    }
 }

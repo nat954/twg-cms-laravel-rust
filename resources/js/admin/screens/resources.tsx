@@ -1,0 +1,319 @@
+import { Link } from '@inertiajs/react';
+import { useState } from 'react';
+import type { Json } from '../api';
+import { allows, useSession } from '../session';
+import { Badge, Card, formatDate } from '../ui';
+import { Crud } from './crud';
+
+export function PostTypes() {
+    const session = useSession();
+
+    return (
+        <Crud
+            title="Post types"
+            description="Each post type gets its own menu item, editor, and API endpoint."
+            path="/post-types"
+            idKey="slug"
+            onSaved={session.reload}
+            canDelete={(row) => !row.is_system}
+            columns={[
+                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                {
+                    label: 'URL base',
+                    render: (row) => (
+                        <code className="text-xs">/{row.slug === 'page' ? '' : (row.rewrite_slug ?? row.slug)}</code>
+                    ),
+                },
+                { label: 'API', render: (row) => <code className="text-xs">/api/v1/entries/{row.slug}</code> },
+            ]}
+            fields={[
+                { name: 'name', label: 'Plural name', required: true },
+                { name: 'singular_name', label: 'Singular name', required: true },
+                {
+                    name: 'slug',
+                    label: 'Slug',
+                    required: true,
+                    onlyNew: true,
+                    hint: 'Lowercase letters, numbers, dashes. Cannot change later.',
+                },
+                {
+                    name: 'rewrite_slug',
+                    label: 'URL base',
+                    hint: 'Entries live under /{base}/{slug}. Defaults to the slug.',
+                },
+                { name: 'description', label: 'Description', kind: 'textarea' },
+                { name: 'hierarchical', label: 'Hierarchical (entries can have parents)', kind: 'checkbox' },
+                { name: 'has_archive', label: 'Has an archive', kind: 'checkbox', initial: true },
+                {
+                    name: 'is_public',
+                    label: 'Public (served by the content API and sitemap)',
+                    kind: 'checkbox',
+                    initial: true,
+                },
+                { name: 'menu_position', label: 'Menu position', kind: 'number', initial: 20 },
+            ]}
+            toBody={(values) => ({ ...values, menu_position: values.menu_position ?? 0 })}
+        />
+    );
+}
+
+export function OptionsPages() {
+    const session = useSession();
+
+    return (
+        <Crud
+            title="Options pages"
+            description="Site-wide settings screens. Attach fields with an “Options page” location rule."
+            path="/options-pages"
+            idKey="slug"
+            onSaved={session.reload}
+            columns={[
+                {
+                    label: 'Title',
+                    render: (row) => (
+                        <Link
+                            href={`/admin/options/${row.slug}`}
+                            className="font-medium text-emerald-800 hover:underline"
+                        >
+                            {row.title}
+                        </Link>
+                    ),
+                },
+                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                {
+                    label: 'API',
+                    render: (row) =>
+                        row.show_in_api ? (
+                            <code className="text-xs">/api/v1/options/{row.slug}</code>
+                        ) : (
+                            <Badge>Hidden</Badge>
+                        ),
+                },
+            ]}
+            fields={[
+                { name: 'title', label: 'Title', required: true },
+                { name: 'slug', label: 'Slug', required: true, onlyNew: true },
+                { name: 'menu_title', label: 'Menu title' },
+                { name: 'show_in_api', label: 'Show in the content API', kind: 'checkbox', initial: true },
+                { name: 'menu_position', label: 'Menu position', kind: 'number', initial: 0 },
+            ]}
+            toBody={(values) => ({ ...values, menu_position: values.menu_position ?? 0 })}
+        />
+    );
+}
+
+export function Redirects() {
+    return (
+        <Crud
+            title="Redirects"
+            path="/seo/redirects"
+            searchable
+            columns={[
+                { label: 'From', render: (row) => <code className="text-xs">{row.source}</code> },
+                { label: 'To', render: (row) => <code className="text-xs">{row.destination}</code> },
+                { label: 'Type', render: (row) => <Badge>{row.status_code}</Badge> },
+                { label: 'Hits', render: (row) => row.hits },
+                {
+                    label: 'Status',
+                    render: (row) => (row.active ? <Badge tone="green">Active</Badge> : <Badge>Off</Badge>),
+                },
+            ]}
+            fields={[
+                {
+                    name: 'source',
+                    label: 'From',
+                    required: true,
+                    hint: 'A path such as /old-page, or a pattern when “regular expression” is on.',
+                },
+                {
+                    name: 'destination',
+                    label: 'To',
+                    required: true,
+                    hint: 'A path or full URL. Patterns may use $1, $2…',
+                },
+                {
+                    name: 'status_code',
+                    label: 'Type',
+                    kind: 'select',
+                    initial: 301,
+                    options: [
+                        { value: '301', label: '301 Moved permanently' },
+                        { value: '302', label: '302 Found (temporary)' },
+                        { value: '307', label: '307 Temporary redirect' },
+                        { value: '308', label: '308 Permanent redirect' },
+                        { value: '410', label: '410 Content deleted' },
+                        { value: '451', label: '451 Unavailable for legal reasons' },
+                    ],
+                },
+                { name: 'is_regex', label: 'Source is a regular expression', kind: 'checkbox' },
+                { name: 'active', label: 'Active', kind: 'checkbox', initial: true },
+            ]}
+            toBody={(values) => ({ ...values, status_code: Number(values.status_code ?? 301) })}
+        />
+    );
+}
+
+export function Users({ roles }: { roles: Json[] }) {
+    const session = useSession();
+    const manage = allows(session, 'users.manage');
+    const roleOptions = roles.map((role) => ({ value: role.slug, label: role.name }));
+
+    return (
+        <Crud
+            title="Users"
+            path="/users"
+            searchable
+            canEdit={manage}
+            canDelete={(row) => manage && row.id !== session.user.id}
+            columns={[
+                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                { label: 'Email', render: (row) => row.email },
+                {
+                    label: 'Role',
+                    render: (row) => <Badge>{roles.find((role) => role.slug === row.role)?.name ?? row.role}</Badge>,
+                },
+                {
+                    label: 'Status',
+                    render: (row) =>
+                        row.status === 'active' ? (
+                            <Badge tone="green">Active</Badge>
+                        ) : (
+                            <Badge tone="red">Suspended</Badge>
+                        ),
+                },
+            ]}
+            fields={[
+                { name: 'name', label: 'Name', required: true },
+                { name: 'email', label: 'Email', required: true },
+                {
+                    name: 'password',
+                    label: 'Password',
+                    kind: 'password',
+                    hint: 'Leave blank to keep the current password.',
+                },
+                {
+                    name: 'role',
+                    label: 'Role',
+                    kind: 'select',
+                    options: roleOptions,
+                    initial: 'subscriber',
+                    required: true,
+                },
+                {
+                    name: 'status',
+                    label: 'Status',
+                    kind: 'select',
+                    initial: 'active',
+                    options: [
+                        { value: 'active', label: 'Active' },
+                        { value: 'suspended', label: 'Suspended' },
+                    ],
+                },
+            ]}
+            toBody={(values, editing) => {
+                const body = { ...values, fields: editing?.fields ?? {} };
+
+                if (!body.password) {
+                    delete body.password;
+                }
+
+                return body;
+            }}
+        />
+    );
+}
+
+export function Roles() {
+    const session = useSession();
+
+    return (
+        <Crud
+            title="Roles"
+            description="A role is a named set of capabilities. Users have one role."
+            path="/roles"
+            idKey="slug"
+            canDelete={(row) => !row.is_system}
+            canEdit={(row) => row.slug !== 'administrator'}
+            columns={[
+                { label: 'Role', render: (row) => <span className="font-medium">{row.name}</span> },
+                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                {
+                    label: 'Capabilities',
+                    render: (row) =>
+                        row.capabilities.includes('*')
+                            ? 'Everything'
+                            : `${row.capabilities.length} of ${session.all_capabilities.length}`,
+                },
+            ]}
+            fields={[
+                { name: 'name', label: 'Name', required: true },
+                { name: 'slug', label: 'Slug', required: true, onlyNew: true },
+                { name: 'description', label: 'Description' },
+                {
+                    name: 'capabilities',
+                    label: 'Capabilities',
+                    kind: 'checks',
+                    options: session.all_capabilities.map((capability) => ({
+                        value: capability.name,
+                        label: capability.description,
+                    })),
+                },
+            ]}
+        />
+    );
+}
+
+export function ApiKeys() {
+    const [issued, setIssued] = useState<string | null>(null);
+
+    return (
+        <Crud
+            title="API keys"
+            description="Keys for your frontend and build pipeline. Send one as an Authorization: Bearer header."
+            path="/tokens"
+            canEdit={false}
+            newLabel="Create key"
+            onSaved={(response) => setIssued(response.token)}
+            extra={
+                issued && (
+                    <Card title="Copy your new key now. It will not be shown again.">
+                        <code className="rounded bg-zinc-100 p-3 text-sm break-all select-all">{issued}</code>
+                    </Card>
+                )
+            }
+            columns={[
+                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                { label: 'Kind', render: (row) => <Badge>{row.kind === 'key' ? 'API key' : 'Login'}</Badge> },
+                { label: 'Abilities', render: (row) => <code className="text-xs">{row.abilities.join(', ')}</code> },
+                { label: 'Last used', render: (row) => formatDate(row.last_used_at) || 'Never' },
+                { label: 'Expires', render: (row) => formatDate(row.expires_at) || 'Never' },
+            ]}
+            fields={[
+                {
+                    name: 'name',
+                    label: 'Name',
+                    required: true,
+                    hint: 'Where this key is used, such as “Next.js frontend”.',
+                },
+                {
+                    name: 'abilities',
+                    label: 'Abilities',
+                    kind: 'checks',
+                    initial: ['content:read'],
+                    options: [
+                        { value: 'content:read', label: 'Read published content' },
+                        { value: 'content:preview', label: 'Preview drafts' },
+                        { value: 'admin', label: 'Use the management API' },
+                    ],
+                },
+                {
+                    name: 'expires_in_days',
+                    label: 'Expires after (days)',
+                    kind: 'number',
+                    hint: 'Leave blank for a key that never expires.',
+                },
+            ]}
+        />
+    );
+}

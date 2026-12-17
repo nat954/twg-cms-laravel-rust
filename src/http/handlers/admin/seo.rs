@@ -23,7 +23,7 @@ pub struct SeoSettingsInput {
 }
 
 pub async fn update_settings(Valid(input): Valid<SeoSettingsInput>) -> laravel::Result<Json<Value>> {
-    let Ok(settings) = serde_json::from_value::<SeoSettings>(input.settings.clone()) else {
+    let Ok(settings) = super::submitted::<SeoSettings>(&input.settings) else {
         invalid!(settings => "The SEO settings are not in the expected shape.");
     };
 
@@ -49,7 +49,7 @@ pub struct Analysis {
 
 /// Scores unsaved content, so an editor sees advice while typing.
 pub async fn analyze(Valid(input): Valid<Analysis>) -> Json<Value> {
-    let seo: EntrySeo = serde_json::from_value(input.seo.clone()).unwrap_or_default();
+    let seo: EntrySeo = super::submitted(&input.seo).unwrap_or_default();
 
     Json(json!({ "data": seo::analyze(&input.title, &input.slug, &input.content, &seo) }))
 }

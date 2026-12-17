@@ -19,7 +19,7 @@ pub struct GeneralInput {
 }
 
 pub async fn update(Valid(input): Valid<GeneralInput>) -> laravel::Result<Json<Value>> {
-    let Ok(general) = serde_json::from_value::<General>(input.settings.clone()) else {
+    let Ok(general) = super::submitted::<General>(&input.settings) else {
         invalid!(settings => "The settings are not in the expected shape.");
     };
 

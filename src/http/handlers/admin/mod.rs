@@ -59,3 +59,21 @@ pub(crate) fn reject_invalid_fields(errors: FieldErrors) -> laravel::Result<()> 
 
     Err(invalid.into())
 }
+
+/// Reads a structure out of submitted JSON. Blank inputs arrive as `null`,
+/// so nulls inside objects are dropped and those fields take their defaults.
+pub(crate) fn submitted<T: serde::de::DeserializeOwned>(value: &serde_json::Value) -> serde_json::Result<T> {
+    fn without_nulls(value: &serde_json::Value) -> serde_json::Value {
+        match value {
+            serde_json::Value::Object(map) => map
+                .iter()
+                .filter(|(_, value)| !value.is_null())
+                .map(|(key, value)| (key.clone(), without_nulls(value)))
+                .collect(),
+            serde_json::Value::Array(items) => items.iter().map(without_nulls).collect(),
+            other => other.clone(),
+        }
+    }
+
+    serde_json::from_value(without_nulls(value))
+}

@@ -1,0 +1,779 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { api, query, type Json } from './api';
+import { Button, Checkbox, Input, Labeled, Modal, Select, Textarea, useAction } from './ui';
+
+export interface FieldDefinition {
+    key: string;
+    name: string;
+    label: string;
+    type: string;
+    instructions?: string;
+    required?: boolean;
+    default_value?: Json;
+    choices?: { value: string; label: string }[];
+    multiple?: boolean;
+    min?: number;
+    max?: number;
+    post_type?: string[];
+    sub_fields?: FieldDefinition[];
+    layouts?: { key: string; name: string; label: string; sub_fields: FieldDefinition[] }[];
+    button_label?: string;
+    message?: string;
+}
+
+type Values = Record<string, Json>;
+
+/** Renders the inputs for a list of field definitions over one object of values. */
+export function FieldSet({
+    fields,
+    values,
+    onChange,
+}: {
+    fields: FieldDefinition[];
+    values: Values;
+    onChange: (values: Values) => void;
+}) {
+    const current = values ?? {};
+
+    return (
+        <div className="flex flex-col gap-4">
+            {fields.map((field) => (
+                <FieldRow
+                    key={field.key || field.name}
+                    field={field}
+                    value={current[field.name]}
+                    onChange={(value) => onChange({ ...current, [field.name]: value })}
+                />
+            ))}
+        </div>
+    );
+}
+
+function FieldRow({
+    field,
+    value,
+    onChange,
+}: {
+    field: FieldDefinition;
+    value: Json;
+    onChange: (value: Json) => void;
+}) {
+    if (field.type === 'message') {
+        return <p className="rounded-md bg-zinc-50 p-3 text-sm text-zinc-600">{field.message ?? field.label}</p>;
+    }
+
+    if (field.type === 'tab' || field.type === 'accordion') {
+        return (
+            <h3 className="border-b border-zinc-200 pb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+                {field.label}
+            </h3>
+        );
+    }
+
+    return (
+        <Labeled label={field.label || field.name} hint={field.instructions} required={field.required}>
+            <FieldInput field={field} value={value ?? field.default_value ?? null} onChange={onChange} />
+        </Labeled>
+    );
+}
+
+function FieldInput({
+    field,
+    value,
+    onChange,
+}: {
+    field: FieldDefinition;
+    value: Json;
+    onChange: (value: Json) => void;
+}) {
+    const text = (type: string) => (
+        <Input type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} />
+    );
+
+    switch (field.type) {
+        case 'text':
+        case 'oembed':
+        case 'icon_picker':
+            return text('text');
+        case 'email':
+            return text('email');
+        case 'url':
+            return text('url');
+        case 'password':
+            return text('password');
+        case 'date_picker':
+            return text('date');
+        case 'date_time_picker':
+            return (
+                <Input
+                    type="datetime-local"
+                    value={(value ?? '').replace(' ', 'T')}
+                    onChange={(event) => onChange(event.target.value)}
+                />
+            );
+        case 'time_picker':
+            return text('time');
+        case 'color_picker':
+            return (
+                <div className="flex items-center gap-2">
+                    <input
+                        type="color"
+                        value={value || '#000000'}
+                        onChange={(event) => onChange(event.target.value)}
+                        className="h-9 w-12 rounded border border-zinc-300"
+                    />
+                    {text('text')}
+                </div>
+            );
+        case 'number':
+        case 'range':
+            return (
+                <Input
+                    type="number"
+                    min={field.min}
+                    max={field.max}
+                    value={value ?? ''}
+                    onChange={(event) => onChange(event.target.value === '' ? null : Number(event.target.value))}
+                />
+            );
+        case 'textarea':
+            return <Textarea value={value ?? ''} onChange={(event) => onChange(event.target.value)} />;
+        case 'wysiwyg':
+            return <RichText value={value ?? ''} onChange={onChange} />;
+        case 'true_false':
+            return <Checkbox label={field.message ?? 'Yes'} checked={Boolean(value)} onChange={onChange} />;
+        case 'select':
+        case 'radio':
+        case 'button_group':
+            if (field.multiple) {
+                return <Choices field={field} value={value} onChange={onChange} />;
+            }
+
+            return (
+                <Select value={value ?? ''} onChange={(event) => onChange(event.target.value || null)}>
+                    <option value="">Choose…</option>
+                    {(field.choices ?? []).map((choice) => (
+                        <option key={choice.value} value={choice.value}>
+                            {choice.label}
+                        </option>
+                    ))}
+                </Select>
+            );
+        case 'checkbox':
+            return <Choices field={field} value={value} onChange={onChange} />;
+        case 'image':
+        case 'file':
+            return <MediaPicker value={value} onChange={onChange} />;
+        case 'gallery':
+            return <MediaPicker multiple value={value} onChange={onChange} />;
+        case 'relationship':
+            return <EntryPicker multiple postTypes={field.post_type} value={value} onChange={onChange} />;
+        case 'post_object':
+        case 'page_link':
+            return (
+                <EntryPicker
+                    multiple={Boolean(field.multiple)}
+                    postTypes={field.post_type}
+                    value={value}
+                    onChange={onChange}
+                />
+            );
+        case 'user':
+            return <UserPicker multiple={Boolean(field.multiple)} value={value} onChange={onChange} />;
+        case 'link':
+            return <LinkInput value={value} onChange={onChange} />;
+        case 'group':
+            return (
+                <Nested>
+                    <FieldSet fields={field.sub_fields ?? []} values={value ?? {}} onChange={onChange} />
+                </Nested>
+            );
+        case 'repeater':
+            return <Repeater field={field} rows={Array.isArray(value) ? value : []} onChange={onChange} />;
+        case 'flexible_content':
+            return <Flexible field={field} rows={Array.isArray(value) ? value : []} onChange={onChange} />;
+        default:
+            return <JsonInput value={value} onChange={onChange} />;
+    }
+}
+
+function Nested({ children }: { children: ReactNode }) {
+    return <div className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3">{children}</div>;
+}
+
+function Choices({ field, value, onChange }: { field: FieldDefinition; value: Json; onChange: (value: Json) => void }) {
+    const chosen: string[] = Array.isArray(value) ? value : value ? [value] : [];
+
+    return (
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {(field.choices ?? []).map((choice) => (
+                <Checkbox
+                    key={choice.value}
+                    label={choice.label}
+                    checked={chosen.includes(choice.value)}
+                    onChange={(on) =>
+                        onChange(on ? [...chosen, choice.value] : chosen.filter((item) => item !== choice.value))
+                    }
+                />
+            ))}
+        </div>
+    );
+}
+
+function RowTools({
+    index,
+    count,
+    onMove,
+    onRemove,
+}: {
+    index: number;
+    count: number;
+    onMove: (to: number) => void;
+    onRemove: () => void;
+}) {
+    return (
+        <div className="flex gap-1">
+            <Button variant="ghost" disabled={index === 0} onClick={() => onMove(index - 1)} aria-label="Move up">
+                ↑
+            </Button>
+            <Button
+                variant="ghost"
+                disabled={index === count - 1}
+                onClick={() => onMove(index + 1)}
+                aria-label="Move down"
+            >
+                ↓
+            </Button>
+            <Button variant="ghost" onClick={onRemove} aria-label="Remove">
+                ✕
+            </Button>
+        </div>
+    );
+}
+
+export function moved<T>(items: T[], from: number, to: number): T[] {
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+
+    return next;
+}
+
+function Repeater({
+    field,
+    rows,
+    onChange,
+}: {
+    field: FieldDefinition;
+    rows: Values[];
+    onChange: (rows: Values[]) => void;
+}) {
+    return (
+        <div className="flex flex-col gap-2">
+            {rows.map((row, index) => (
+                <Nested key={index}>
+                    <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-medium text-zinc-500">Row {index + 1}</span>
+                        <RowTools
+                            index={index}
+                            count={rows.length}
+                            onMove={(to) => onChange(moved(rows, index, to))}
+                            onRemove={() => onChange(rows.filter((_, at) => at !== index))}
+                        />
+                    </div>
+                    <FieldSet
+                        fields={field.sub_fields ?? []}
+                        values={row}
+                        onChange={(values) => onChange(rows.map((existing, at) => (at === index ? values : existing)))}
+                    />
+                </Nested>
+            ))}
+            <div>
+                <Button onClick={() => onChange([...rows, {}])}>{field.button_label || 'Add row'}</Button>
+            </div>
+        </div>
+    );
+}
+
+function Flexible({
+    field,
+    rows,
+    onChange,
+}: {
+    field: FieldDefinition;
+    rows: Values[];
+    onChange: (rows: Values[]) => void;
+}) {
+    const layouts = field.layouts ?? [];
+
+    return (
+        <div className="flex flex-col gap-2">
+            {rows.map((row, index) => {
+                const layout = layouts.find((candidate) => candidate.name === row.acf_fc_layout);
+
+                return (
+                    <Nested key={index}>
+                        <div className="mb-2 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-zinc-700">
+                                {layout?.label || row.acf_fc_layout}
+                            </span>
+                            <RowTools
+                                index={index}
+                                count={rows.length}
+                                onMove={(to) => onChange(moved(rows, index, to))}
+                                onRemove={() => onChange(rows.filter((_, at) => at !== index))}
+                            />
+                        </div>
+                        <FieldSet
+                            fields={layout?.sub_fields ?? []}
+                            values={row}
+                            onChange={(values) =>
+                                onChange(
+                                    rows.map((existing, at) =>
+                                        at === index ? { ...values, acf_fc_layout: row.acf_fc_layout } : existing,
+                                    ),
+                                )
+                            }
+                        />
+                    </Nested>
+                );
+            })}
+            <div className="flex flex-wrap gap-2">
+                {layouts.map((layout) => (
+                    <Button key={layout.name} onClick={() => onChange([...rows, { acf_fc_layout: layout.name }])}>
+                        + {layout.label || layout.name}
+                    </Button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function LinkInput({ value, onChange }: { value: Json; onChange: (value: Json) => void }) {
+    const link = value && typeof value === 'object' ? value : { url: '', title: '', target: '' };
+    const set = (patch: Values) => onChange({ ...link, ...patch });
+
+    return (
+        <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
+            <Input placeholder="URL" value={link.url ?? ''} onChange={(event) => set({ url: event.target.value })} />
+            <Input
+                placeholder="Link text"
+                value={link.title ?? ''}
+                onChange={(event) => set({ title: event.target.value })}
+            />
+            <Checkbox
+                label="New tab"
+                checked={link.target === '_blank'}
+                onChange={(on) => set({ target: on ? '_blank' : '' })}
+            />
+        </div>
+    );
+}
+
+function JsonInput({ value, onChange }: { value: Json; onChange: (value: Json) => void }) {
+    const [text, setText] = useState(() =>
+        value === null || value === undefined ? '' : JSON.stringify(value, null, 2),
+    );
+    const [broken, setBroken] = useState(false);
+
+    return (
+        <Textarea
+            className={`font-mono ${broken ? 'border-red-400' : ''}`}
+            value={text}
+            placeholder="JSON"
+            onChange={(event) => {
+                setText(event.target.value);
+
+                try {
+                    onChange(event.target.value.trim() === '' ? null : JSON.parse(event.target.value));
+                    setBroken(false);
+                } catch {
+                    setBroken(true);
+                }
+            }}
+        />
+    );
+}
+
+const tools: [string, string, string?][] = [
+    ['B', 'bold'],
+    ['I', 'italic'],
+    ['H2', 'formatBlock', 'h2'],
+    ['H3', 'formatBlock', 'h3'],
+    ['¶', 'formatBlock', 'p'],
+    ['• List', 'insertUnorderedList'],
+    ['1. List', 'insertOrderedList'],
+    ['❝', 'formatBlock', 'blockquote'],
+];
+
+/** A small rich text editor that reads and writes HTML, with a source view. */
+export function RichText({
+    value,
+    onChange,
+    tall,
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    tall?: boolean;
+}) {
+    const editor = useRef<HTMLDivElement>(null);
+    const [source, setSource] = useState(false);
+
+    useEffect(() => {
+        if (editor.current && editor.current.innerHTML !== value) {
+            editor.current.innerHTML = value;
+        }
+    }, [value, source]);
+
+    const command = (name: string, argument?: string) => {
+        editor.current?.focus();
+        // The only built-in way to edit rich text without shipping an editor library.
+        // oxlint-disable-next-line typescript/no-deprecated
+        document.execCommand(name, false, argument);
+        onChange(editor.current?.innerHTML ?? '');
+    };
+
+    return (
+        <div className="overflow-hidden rounded-md border border-zinc-300 bg-white">
+            <div className="flex flex-wrap items-center gap-1 border-b border-zinc-200 bg-zinc-50 p-1">
+                {!source &&
+                    tools.map(([label, name, argument]) => (
+                        <Button
+                            key={label}
+                            variant="ghost"
+                            className="px-2 py-1"
+                            onClick={() => command(name, argument)}
+                        >
+                            {label}
+                        </Button>
+                    ))}
+                {!source && (
+                    <Button
+                        variant="ghost"
+                        className="px-2 py-1"
+                        onClick={() => {
+                            const url = window.prompt('Link URL');
+
+                            if (url) {
+                                command('createLink', url);
+                            }
+                        }}
+                    >
+                        Link
+                    </Button>
+                )}
+                <Button variant="ghost" className="ml-auto px-2 py-1" onClick={() => setSource(!source)}>
+                    {source ? 'Visual' : 'HTML'}
+                </Button>
+            </div>
+            {source ? (
+                <textarea
+                    className={`block w-full p-3 font-mono text-sm outline-none ${tall ? 'min-h-96' : 'min-h-40'}`}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                />
+            ) : (
+                <div
+                    ref={editor}
+                    contentEditable
+                    suppressContentEditableWarning
+                    className={`rich-text p-3 text-sm outline-none ${tall ? 'min-h-96' : 'min-h-40'}`}
+                    onInput={(event) => onChange(event.currentTarget.innerHTML)}
+                />
+            )}
+        </div>
+    );
+}
+
+function ids(value: Json): number[] {
+    if (Array.isArray(value)) {
+        return value.map(Number).filter(Boolean);
+    }
+
+    return value ? [Number(value)] : [];
+}
+
+/** Looks up the records behind stored ids, so a picker can show what was chosen. */
+function useRecords(chosen: number[], path: (id: number) => string): Record<number, Json> {
+    const [records, setRecords] = useState<Record<number, Json>>({});
+    const wanted = chosen.join(',');
+
+    useEffect(() => {
+        for (const id of chosen) {
+            if (!(id in records)) {
+                api('GET', path(id)).then(
+                    (loaded) => setRecords((current) => ({ ...current, [id]: loaded.data })),
+                    () => setRecords((current) => ({ ...current, [id]: null })),
+                );
+            }
+        }
+        // oxlint-disable-next-line react-hooks/exhaustive-deps
+    }, [wanted]);
+
+    return records;
+}
+
+export function MediaPicker({
+    value,
+    onChange,
+    multiple,
+}: {
+    value: Json;
+    onChange: (value: Json) => void;
+    multiple?: boolean;
+}) {
+    const chosen = ids(value);
+    const records = useRecords(chosen, (id) => `/media/${id}`);
+    const [open, setOpen] = useState(false);
+    const remove = (id: number) => onChange(multiple ? chosen.filter((item) => item !== id) : null);
+
+    return (
+        <div className="flex flex-col gap-2">
+            {chosen.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                    {chosen.map((id) => (
+                        <div
+                            key={id}
+                            className="relative w-28 overflow-hidden rounded-md border border-zinc-200 bg-white"
+                        >
+                            <MediaThumb media={records[id]} />
+                            <p className="truncate px-1.5 py-1 text-xs text-zinc-600">
+                                {records[id]?.filename ?? `#${id}`}
+                            </p>
+                            <button
+                                type="button"
+                                aria-label="Remove"
+                                onClick={() => remove(id)}
+                                className="absolute top-1 right-1 rounded-full bg-white/90 px-1.5 text-xs shadow"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            )}
+            <div>
+                <Button onClick={() => setOpen(true)}>
+                    {multiple ? 'Add media' : chosen.length > 0 ? 'Replace' : 'Choose media'}
+                </Button>
+            </div>
+            {open && (
+                <MediaLibrary
+                    onClose={() => setOpen(false)}
+                    onPick={(media) => {
+                        onChange(multiple ? [...chosen.filter((id) => id !== media.id), media.id] : media.id);
+                        if (!multiple) {
+                            setOpen(false);
+                        }
+                    }}
+                />
+            )}
+        </div>
+    );
+}
+
+export function MediaThumb({ media }: { media: Json }) {
+    if (media?.mime_type?.startsWith('image/')) {
+        return (
+            <img src={media.url} alt={media.alt ?? ''} loading="lazy" className="aspect-square w-full object-cover" />
+        );
+    }
+
+    return (
+        <div className="flex aspect-square w-full items-center justify-center bg-zinc-100 text-xs text-zinc-500">
+            {media?.mime_type ?? 'File'}
+        </div>
+    );
+}
+
+export async function uploadMedia(files: FileList | File[]): Promise<Json[]> {
+    const uploaded = [];
+
+    for (const file of Array.from(files)) {
+        const form = new FormData();
+        form.append('file', file);
+        uploaded.push((await api('POST', '/media', form)).data);
+    }
+
+    return uploaded;
+}
+
+function MediaLibrary({ onClose, onPick }: { onClose: () => void; onPick: (media: Json) => void }) {
+    const [search, setSearch] = useState('');
+    const [items, setItems] = useState<Json[]>([]);
+    const [version, setVersion] = useState(0);
+    const { run, busy } = useAction();
+
+    useEffect(() => {
+        let current = true;
+        void api('GET', `/media${query({ search, per_page: 60 })}`).then((loaded) => current && setItems(loaded.data));
+
+        return () => {
+            current = false;
+        };
+    }, [search, version]);
+
+    return (
+        <Modal wide title="Media library" onClose={onClose}>
+            <div className="flex flex-wrap gap-2">
+                <Input
+                    className="max-w-xs"
+                    placeholder="Search…"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                />
+                <label className="inline-flex cursor-pointer items-center rounded-md border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-50">
+                    {busy ? 'Uploading…' : 'Upload'}
+                    <input
+                        type="file"
+                        multiple
+                        className="hidden"
+                        onChange={(event) => {
+                            const files = event.target.files;
+
+                            if (files?.length) {
+                                void run(async () => {
+                                    await uploadMedia(files);
+                                    setVersion((value) => value + 1);
+                                }, 'Uploaded.');
+                            }
+                        }}
+                    />
+                </label>
+            </div>
+            <div className="grid max-h-[60vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
+                {items.map((media) => (
+                    <button
+                        key={media.id}
+                        type="button"
+                        onClick={() => onPick(media)}
+                        className="overflow-hidden rounded-md border border-zinc-200 text-left hover:ring-2 hover:ring-emerald-600"
+                    >
+                        <MediaThumb media={media} />
+                        <p className="truncate px-1.5 py-1 text-xs text-zinc-600">{media.filename}</p>
+                    </button>
+                ))}
+            </div>
+            {items.length === 0 && <p className="text-center text-sm text-zinc-500">No media found.</p>}
+        </Modal>
+    );
+}
+
+interface PickerProps {
+    value: Json;
+    onChange: (value: Json) => void;
+    multiple?: boolean;
+}
+
+function RecordPicker({
+    value,
+    onChange,
+    multiple,
+    recordPath,
+    searchPath,
+    label,
+}: PickerProps & {
+    recordPath: (id: number) => string;
+    searchPath: (search: string) => string;
+    label: (record: Json) => string;
+}) {
+    const chosen = ids(value);
+    const records = useRecords(chosen, recordPath);
+    const [search, setSearch] = useState('');
+    const [results, setResults] = useState<Json[]>([]);
+
+    useEffect(() => {
+        if (search.trim() === '') {
+            setResults([]);
+
+            return;
+        }
+
+        let current = true;
+        const timer = window.setTimeout(() => {
+            void api('GET', searchPath(search)).then((loaded) => current && setResults(loaded.data));
+        }, 200);
+
+        return () => {
+            current = false;
+            window.clearTimeout(timer);
+        };
+        // oxlint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
+
+    return (
+        <div className="flex flex-col gap-2">
+            {chosen.map((id, index) => (
+                <div
+                    key={id}
+                    className="flex items-center justify-between rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm"
+                >
+                    <span>{records[id] ? label(records[id]) : `#${id}`}</span>
+                    {multiple ? (
+                        <RowTools
+                            index={index}
+                            count={chosen.length}
+                            onMove={(to) => onChange(moved(chosen, index, to))}
+                            onRemove={() => onChange(chosen.filter((item) => item !== id))}
+                        />
+                    ) : (
+                        <Button variant="ghost" onClick={() => onChange(null)} aria-label="Remove">
+                            ✕
+                        </Button>
+                    )}
+                </div>
+            ))}
+            <div className="relative">
+                <Input
+                    placeholder="Search to add…"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                />
+                {results.length > 0 && (
+                    <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-zinc-200 bg-white shadow-lg">
+                        {results
+                            .filter((record) => !chosen.includes(record.id))
+                            .map((record) => (
+                                <li key={record.id}>
+                                    <button
+                                        type="button"
+                                        className="block w-full px-3 py-2 text-left text-sm hover:bg-zinc-50"
+                                        onClick={() => {
+                                            onChange(multiple ? [...chosen, record.id] : record.id);
+                                            setSearch('');
+                                        }}
+                                    >
+                                        {label(record)}
+                                    </button>
+                                </li>
+                            ))}
+                    </ul>
+                )}
+            </div>
+        </div>
+    );
+}
+
+export function EntryPicker({ postTypes, ...props }: PickerProps & { postTypes?: string[] }) {
+    const only = postTypes?.length === 1 ? postTypes[0] : undefined;
+
+    return (
+        <RecordPicker
+            {...props}
+            recordPath={(id) => `/entries/${id}`}
+            searchPath={(search) => `/entries${query({ search, post_type: only, per_page: 10 })}`}
+            label={(entry) => `${entry.title} (${entry.post_type})`}
+        />
+    );
+}
+
+export function UserPicker(props: PickerProps) {
+    return (
+        <RecordPicker
+            {...props}
+            recordPath={(id) => `/users/${id}`}
+            searchPath={(search) => `/users${query({ search, per_page: 10 })}`}
+            label={(user) => `${user.name} (${user.email})`}
+        />
+    );
+}
