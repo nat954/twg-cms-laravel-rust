@@ -369,10 +369,7 @@ export function MenuEditor({ slug }: { slug: string | null }) {
                         <Input value={menu.name} onChange={(event) => setMenu({ ...menu, name: event.target.value })} />
                     </Labeled>
                     <Labeled label="Location" hint="The frontend asks for a menu by its location.">
-                        <Select
-                            value={menu.location ?? ''}
-                            onChange={(event) => setMenu({ ...menu, location: event.target.value })}
-                        >
+                        <Select value={menu.location ?? ''} onChange={(value) => setMenu({ ...menu, location: value })}>
                             <option value="">None</option>
                             {session.general.menu_locations.map((location: Json) => (
                                 <option key={location.slug} value={location.slug}>
@@ -604,10 +601,7 @@ export function SeoSettings() {
                         />
                     </Labeled>
                     <Labeled label="Twitter card">
-                        <Select
-                            value={settings.twitter_card}
-                            onChange={(event) => set({ twitter_card: event.target.value })}
-                        >
+                        <Select value={settings.twitter_card} onChange={(value) => set({ twitter_card: value })}>
                             <option value="summary_large_image">Large image</option>
                             <option value="summary">Summary</option>
                         </Select>
@@ -616,7 +610,7 @@ export function SeoSettings() {
                     <Labeled label="Site represents">
                         <Select
                             value={graph.kind || 'Organization'}
-                            onChange={(event) => set({ knowledge_graph: { ...graph, kind: event.target.value } })}
+                            onChange={(value) => set({ knowledge_graph: { ...graph, kind: value } })}
                         >
                             <option>Organization</option>
                             <option>Person</option>
@@ -745,7 +739,7 @@ export function GeneralSettings({ roles }: { roles: Json[] }) {
                     <Select
                         className="max-w-xs"
                         value={settings.default_role}
-                        onChange={(event) => set({ default_role: event.target.value })}
+                        onChange={(value) => set({ default_role: value })}
                     >
                         {roles.map((role) => (
                             <option key={role.slug} value={role.slug}>

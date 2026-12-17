@@ -64,8 +64,8 @@ export function Entries({ type }: { type: Json }) {
                     className="max-w-40"
                     value={status}
                     aria-label="Status"
-                    onChange={(event) => {
-                        setStatus(event.target.value);
+                    onChange={(value) => {
+                        setStatus(value);
                         setPage(1);
                     }}
                 >
@@ -362,7 +362,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                 <div className="flex flex-col gap-4">
                     <Card title="Publish">
                         <Labeled label="Status">
-                            <Select value={entry.status} onChange={(event) => set({ status: event.target.value })}>
+                            <Select value={entry.status} onChange={(value) => set({ status: value })}>
                                 {statuses.map((option) => (
                                     <option
                                         key={option}

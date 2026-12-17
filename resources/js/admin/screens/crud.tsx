@@ -214,7 +214,7 @@ export function FormInput({
         input = <Textarea value={value ?? ''} onChange={(event) => onChange(event.target.value)} />;
     } else if (field.kind === 'select') {
         input = (
-            <Select value={value ?? ''} onChange={(event) => onChange(event.target.value)}>
+            <Select value={value ?? ''} onChange={(value) => onChange(value)}>
                 <option value="">Choose…</option>
                 {field.options?.map((option) => (
                     <option key={option.value} value={option.value}>

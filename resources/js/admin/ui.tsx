@@ -1,14 +1,20 @@
 import { Link } from '@inertiajs/react';
 import {
+    Children,
     createContext,
+    Fragment,
+    isValidElement,
     useCallback,
     useContext,
     useEffect,
+    useId,
+    useRef,
     useState,
     type ButtonHTMLAttributes,
     type InputHTMLAttributes,
+    type KeyboardEvent as ReactKeyboardEvent,
+    type OptionHTMLAttributes,
     type ReactNode,
-    type SelectHTMLAttributes,
     type TextareaHTMLAttributes,
 } from 'react';
 import { api, errorMessage, type Json } from './api';
@@ -24,8 +30,209 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
     return <textarea rows={4} {...props} className={`${control} ${props.className ?? ''}`} />;
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-    return <select {...props} className={`${control} ${props.className ?? ''}`} />;
+interface SelectOption {
+    value: string;
+    label: string;
+    group?: string;
+    disabled?: boolean;
+}
+
+function textOf(node: ReactNode): string {
+    return Children.toArray(node)
+        .map((child) => (typeof child === 'string' || typeof child === 'number' ? String(child) : ''))
+        .join('');
+}
+
+/** Reads `<option>` and `<optgroup>` children into a flat list of choices. */
+function optionsFrom(children: ReactNode, group?: string): SelectOption[] {
+    return Children.toArray(children).flatMap((child): SelectOption[] => {
+        if (!isValidElement<OptionHTMLAttributes<HTMLOptionElement> & { label?: string }>(child)) {
+            return [];
+        }
+
+        if (child.type === 'optgroup') {
+            return optionsFrom(child.props.children, child.props.label);
+        }
+
+        if (child.type === 'option') {
+            const label = textOf(child.props.children);
+
+            return [{ value: String(child.props.value ?? label), label, group, disabled: child.props.disabled }];
+        }
+
+        return optionsFrom(child.props.children, group);
+    });
+}
+
+interface SelectProps {
+    value?: string | number | null;
+    onChange: (value: string) => void;
+    /** `<option>` elements, optionally inside `<optgroup>` elements. */
+    children: ReactNode;
+    className?: string;
+    disabled?: boolean;
+    'aria-label'?: string;
+}
+
+/** A dropdown with a search box, written like a native `<select>`. */
+export function Select({ value, onChange, children, className, disabled, 'aria-label': ariaLabel }: SelectProps) {
+    const options = optionsFrom(children);
+    const selected = options.find((option) => option.value === String(value ?? ''));
+    const [open, setOpen] = useState(false);
+    const [search, setSearch] = useState('');
+    const [active, setActive] = useState(0);
+    const root = useRef<HTMLDivElement>(null);
+    const list = useRef<HTMLUListElement>(null);
+    const id = useId();
+
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = options.filter((option) => {
+        const haystack = `${option.label} ${option.group ?? ''}`.toLowerCase();
+
+        return words.every((word) => haystack.includes(word));
+    });
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        const close = (event: MouseEvent) => {
+            if (!root.current?.contains(event.target as Node)) {
+                setOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', close);
+
+        return () => document.removeEventListener('mousedown', close);
+    }, [open]);
+
+    useEffect(() => {
+        list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
+    }, [active, open]);
+
+    const show = () => {
+        setSearch('');
+        setActive(
+            Math.max(
+                options.findIndex((option) => option === selected),
+                0,
+            ),
+        );
+        setOpen(true);
+    };
+
+    const choose = (option?: SelectOption) => {
+        if (option && !option.disabled) {
+            onChange(option.value);
+            setOpen(false);
+            root.current?.querySelector('button')?.focus();
+        }
+    };
+
+    const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            setActive((current) => Math.min(Math.max(current + step, 0), matches.length - 1));
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            choose(matches[active]);
+        } else if (event.key === 'Escape') {
+            event.stopPropagation();
+            setOpen(false);
+            root.current?.querySelector('button')?.focus();
+        } else if (event.key === 'Tab') {
+            setOpen(false);
+        }
+    };
+
+    return (
+        <div ref={root} className={`relative w-full ${className ?? ''}`}>
+            <button
+                type="button"
+                disabled={disabled}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                aria-label={ariaLabel}
+                onClick={() => (open ? setOpen(false) : show())}
+                onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown' && !open) {
+                        event.preventDefault();
+                        show();
+                    }
+                }}
+                className={`${control} flex items-center justify-between gap-2 text-left`}
+            >
+                <span className={`truncate ${selected?.value ? '' : 'text-zinc-500'}`}>
+                    {selected?.label ?? 'Choose…'}
+                </span>
+                <svg
+                    viewBox="0 0 20 20"
+                    className="size-4 shrink-0 text-zinc-500"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    aria-hidden="true"
+                >
+                    <path d="m6 8 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+            </button>
+            {open && (
+                <div className="absolute z-30 mt-1 w-full min-w-48 overflow-hidden rounded-md border border-zinc-200 bg-white shadow-lg">
+                    <div className="border-b border-zinc-100 p-1.5">
+                        <input
+                            autoFocus
+                            role="combobox"
+                            aria-expanded="true"
+                            aria-controls={id}
+                            aria-activedescendant={matches[active] ? `${id}-${active}` : undefined}
+                            aria-label="Search options"
+                            placeholder="Search…"
+                            value={search}
+                            onChange={(event) => {
+                                setSearch(event.target.value);
+                                setActive(0);
+                            }}
+                            onKeyDown={onKeyDown}
+                            className="w-full rounded px-2 py-1.5 text-sm outline-none placeholder:text-zinc-400"
+                        />
+                    </div>
+                    <ul ref={list} id={id} role="listbox" className="max-h-64 overflow-y-auto p-1">
+                        {matches.map((option, index) => (
+                            <Fragment key={`${option.group ?? ''}:${option.value}`}>
+                                {option.group && option.group !== matches[index - 1]?.group && (
+                                    <li
+                                        role="presentation"
+                                        className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase"
+                                    >
+                                        {option.group}
+                                    </li>
+                                )}
+                                <li
+                                    id={`${id}-${index}`}
+                                    role="option"
+                                    aria-selected={option === selected}
+                                    aria-disabled={option.disabled}
+                                    data-active={index === active}
+                                    onMouseEnter={() => setActive(index)}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={() => choose(option)}
+                                    className={`flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-sm ${index === active ? 'bg-emerald-50 text-emerald-900' : 'text-zinc-800'} ${option.disabled ? 'cursor-not-allowed opacity-40' : ''}`}
+                                >
+                                    <span className="truncate">{option.label}</span>
+                                    {option === selected && <span aria-hidden="true">✓</span>}
+                                </li>
+                            </Fragment>
+                        ))}
+                        {matches.length === 0 && (
+                            <li className="px-2 py-3 text-center text-sm text-zinc-500">No matches.</li>
+                        )}
+                    </ul>
+                </div>
+            )}
+        </div>
+    );
 }
 
 export function Checkbox({

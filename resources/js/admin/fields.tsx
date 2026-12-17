@@ -150,7 +150,7 @@ function FieldInput({
             }
 
             return (
-                <Select value={value ?? ''} onChange={(event) => onChange(event.target.value || null)}>
+                <Select value={value ?? ''} onChange={(value) => onChange(value || null)}>
                     <option value="">Choose…</option>
                     {(field.choices ?? []).map((choice) => (
                         <option key={choice.value} value={choice.value}>

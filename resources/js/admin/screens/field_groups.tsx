@@ -30,6 +30,21 @@ const fieldTypes: [string, string[]][] = [
     ['Layout', ['message', 'accordion', 'tab', 'group', 'repeater', 'flexible_content', 'clone']],
 ];
 
+const fieldTypeNames: Record<string, string> = {
+    textarea: 'Text area',
+    url: 'URL',
+    wysiwyg: 'WYSIWYG editor',
+    oembed: 'oEmbed',
+    true_false: 'True / false',
+    google_map: 'Google map',
+};
+
+function titled(type: string): string {
+    const words = type.replaceAll('_', ' ');
+
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const withChoices = ['select', 'checkbox', 'radio', 'button_group'];
 const withRange = ['number', 'range', 'repeater', 'gallery', 'relationship', 'flexible_content'];
 const withPostTypes = ['post_object', 'page_link', 'relationship'];
@@ -257,7 +272,7 @@ export function FieldGroupEditor({ id }: { id: number | null }) {
             <Card title="Settings">
                 <div className="grid gap-4 sm:grid-cols-3">
                     <Labeled label="Position">
-                        <Select value={group.position} onChange={(event) => set({ position: event.target.value })}>
+                        <Select value={group.position} onChange={(value) => set({ position: value })}>
                             <option value="normal">Below the content</option>
                             <option value="acf_after_title">After the title</option>
                             <option value="side">Sidebar</option>
@@ -388,12 +403,12 @@ function FieldSettings({ field, onChange }: { field: Json; onChange: (field: Jso
                     <Input value={field.name ?? ''} onChange={(event) => set({ name: event.target.value })} />
                 </Labeled>
                 <Labeled label="Type">
-                    <Select value={field.type} onChange={(event) => set({ type: event.target.value })}>
+                    <Select value={field.type} onChange={(value) => set({ type: value })}>
                         {fieldTypes.map(([heading, types]) => (
                             <optgroup key={heading} label={heading}>
                                 {types.map((type) => (
                                     <option key={type} value={type}>
-                                        {type.replaceAll('_', ' ')}
+                                        {fieldTypeNames[type] ?? titled(type)}
                                     </option>
                                 ))}
                             </optgroup>
@@ -630,20 +645,14 @@ function LocationRules({ rules, onChange }: { rules: Json[][]; onChange: (rules:
 
                         return (
                             <div key={ruleIndex} className="grid gap-2 sm:grid-cols-[1fr_10rem_1fr_auto]">
-                                <Select
-                                    value={rule.param}
-                                    onChange={(event) => replace({ param: event.target.value, value: '' })}
-                                >
+                                <Select value={rule.param} onChange={(value) => replace({ param: value, value: '' })}>
                                     {params.map(([value, label]) => (
                                         <option key={value} value={value}>
                                             {label}
                                         </option>
                                     ))}
                                 </Select>
-                                <Select
-                                    value={rule.operator}
-                                    onChange={(event) => replace({ operator: event.target.value })}
-                                >
+                                <Select value={rule.operator} onChange={(value) => replace({ operator: value })}>
                                     <option value="==">is equal to</option>
                                     <option value="!=">is not equal to</option>
                                 </Select>
