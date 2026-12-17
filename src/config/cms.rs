@@ -18,6 +18,16 @@ pub struct Cms {
     #[env("CMS_REVALIDATE_SECRET")]
     pub revalidate_secret: Option<String>,
 
+    /// Also announces content changes on the `cms` WebSocket channel. Needs
+    /// `BROADCAST_CONNECTION=reverb` and a running queue worker.
+    #[env("CMS_BROADCAST", default = false)]
+    pub broadcast: bool,
+
+    /// Proxies whose `X-Forwarded-*` headers are believed, as comma-separated
+    /// addresses or networks. `*` trusts whichever proxy calls the application.
+    #[env("CMS_TRUSTED_PROXIES")]
+    pub trusted_proxies: Option<String>,
+
     /// The administrator `cms:install` creates when the options are not given.
     #[env("CMS_ADMIN_EMAIL")]
     pub admin_email: Option<String>,

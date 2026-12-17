@@ -1,5 +1,4 @@
 use laravel::broadcast::Channels;
 
-pub fn routes(channel: &mut Channels) {
-    channel.private("example-channel", async || true);
-}
+/// Content changes go out on the public `cms` channel, which needs no authorization.
+pub fn routes(_channel: &mut Channels) {}

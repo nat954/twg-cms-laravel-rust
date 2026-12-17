@@ -3,7 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::cms::access::ApiTokens;
-use crate::http::handlers::api::{auth, entries, media, menus, options, paths, seo, site};
+use crate::http::handlers::api::{auth, entries, events, media, menus, options, paths, seo, site};
 use crate::http::middleware::content_access;
 use crate::routes::admin;
 
@@ -33,6 +33,7 @@ pub fn routes(route: &mut Router) {
             .middleware(content_access)
             .group(|route| {
                 route.get("/site", site::show);
+                route.get("/events", events::index);
                 route.get("/resolve", paths::show);
                 route.get("/entries/{post_type}", entries::index);
                 route.get("/entries/{post_type}/{entry}", entries::show);

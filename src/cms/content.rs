@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cms::cache::ContentCache;
 use crate::cms::fields::{self, FieldDefinition, References, Resolved};
+use crate::cms::live::LiveUpdates;
 use crate::cms::location::{Location, Target};
 use crate::cms::settings::{General, absolute_url};
 use crate::config::cms::Cms;
@@ -396,18 +397,22 @@ pub async fn refresh_descendant_paths(parent: &Entry, post_types: &HashMap<Strin
 }
 
 /// Call after any write that changes what the content API serves. Empties the
-/// response cache, tells connected frontends over WebSockets, and pings the
-/// revalidation webhook when one is configured.
+/// response cache, tells frontends listening on the event stream (and the `cms`
+/// WebSocket channel when that is on), and pings the revalidation webhook.
 pub async fn changed(kind: &'static str, action: &'static str, id: u64, path: Option<String>) -> laravel::Result<()> {
     laravel::resolve::<ContentCache>().await?.flush();
 
     let payload = json!({ "kind": kind, "action": action, "id": id, "path": path });
 
-    broadcast::public("cms")
-        .send("content.changed", payload.clone())
-        .await?;
+    laravel::resolve::<LiveUpdates>().await?.publish(payload.clone());
 
     let config = laravel::config().section::<Cms>().clone();
+
+    if config.broadcast {
+        broadcast::public("cms")
+            .send("content.changed", payload.clone())
+            .await?;
+    }
 
     if let Some(webhook) = config.revalidate_webhook {
         task::background(async move {

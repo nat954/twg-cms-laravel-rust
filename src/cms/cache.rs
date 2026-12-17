@@ -12,6 +12,8 @@ use laravel::prelude::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+const MAX_ENTRIES: usize = 20_000;
+
 pub struct CachedBody {
     pub body: Bytes,
     pub etag: String,
@@ -45,7 +47,14 @@ impl ContentCache {
             body: Bytes::from(body),
         });
 
-        self.bodies.write().expect("cache lock").insert(key, cached.clone());
+        let mut bodies = self.bodies.write().expect("cache lock");
+
+        // Query strings make the key space unbounded, so the cache starts over when full.
+        if bodies.len() >= MAX_ENTRIES {
+            bodies.clear();
+        }
+
+        bodies.insert(key, cached.clone());
 
         cached
     }

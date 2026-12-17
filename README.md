@@ -1,38 +1,128 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# TWG CMS
 
-## About Laravel
+A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers the standard site setup: users with roles and permissions, pages, menus, custom post types, ACF-style custom fields with options pages, and RankMath-style SEO, all served to a frontend through a token-secured JSON API.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## What's in it
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+| Area | What you get |
+| --- | --- |
+| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 22 capabilities, suspension. |
+| Pages and post types | `page` and `post` built in. Add custom post types from the admin, hierarchical or flat, each with its own URL base and API endpoint. Drafts, pending review, private, trash. |
+| Menus | Nested menus assigned to locations. Items point at entries (title and URL resolved when read) or custom URLs, and can carry custom fields. |
+| Custom fields | Field groups with location rules (and/or), 35 field types including repeater, flexible content, group, clone, gallery, relationship, and link. Options pages. Fields on users, menus, and menu items. Imports and exports ACF JSON. |
+| SEO | Title and description templates, per-entry overrides, robots directives, canonical URLs, Open Graph and Twitter cards, JSON-LD schema graph, breadcrumbs, `sitemap.xml`, `robots.txt`, redirects (plain and regex, with hit counts), and a content analysis score with advice. |
+| API | Bearer tokens for frontend logins and API keys with scoped abilities. Token hashes only are stored. Login is rate limited. |
+| Speed | Responses are serialized once and held in memory, so a cached read does no database work (about 2 ms locally). ETags give `304`s, responses are compressed with Brotli or gzip, and every content write clears the cache and notifies frontends. |
+| Admin | A browser admin at `/admin` for all of the above. |
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Not included yet: taxonomies (categories and tags), revisions, scheduled publishing, and image resizing.
 
-## Learning Laravel
+## Running locally
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+You need Rust 1.99 or newer, Node 22 or newer, and PostgreSQL.
 
-## Contributing
+```shell
+cp .env.example .env
+cargo run -- key:generate
+npm install && npm run build
+cargo run -- migrate
+cargo run -- cms:install --email you@example.com --password 'a-long-password' --name 'Your Name'
+cargo run
+```
 
-We welcome bug reports and feature ideas as [issues](https://github.com/laravel/rust/issues). This repository doesn't accept pull requests from outside contributors. Instead, once the Laravel team approves an issue, an agent makes the change and opens the pull request. To learn what makes a good issue and what happens after you open one, check out the [contribution guide](CONTRIBUTING.md).
+Then sign in at <http://localhost:8000/admin>. `npm run dev` runs the server, a queue worker, and Vite together with reloading.
 
-## Code of Conduct
+```shell
+cargo test                                  # needs the Postgres from DATABASE_URL
+cargo clippy --all-targets -- -D warnings
+npm run check && npm run types:check
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## The content API
 
-## Security Vulnerabilities
+Everything lives under `/api/v1`. Send a token as `Authorization: Bearer twg_...`. Create API keys in the admin under **API keys**; give a frontend key the `content:read` ability, and add `content:preview` to one that should see drafts. Set `CMS_PUBLIC_API=true` to let published content be read with no key at all.
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+| Request | Returns |
+| --- | --- |
+| `GET /site` | Site name, tagline, language, front page, post types, menu locations. |
+| `GET /resolve?path=/about` | Whatever lives at a path: an entry (with fields and SEO head), or a redirect. The one call a catch-all route needs. |
+| `GET /entries/{type}` | A paginated list. Filters: `page`, `per_page`, `search`, `slug`, `parent`, `author`, `include`, `exclude`, `orderby` (`date`, `modified`, `title`, `menu_order`, `id`), `order`, `meta_key` with `meta_value`. |
+| `GET /entries/{type}/{id or slug}` | One entry with its custom fields and SEO head. |
+| `GET /menus`, `GET /menus/{slug or location}` | Menus with resolved links. |
+| `GET /options`, `GET /options/{page}` | Options page values. |
+| `GET /media/{id}` | One media item. |
+| `GET /seo/sitemap`, `GET /seo/redirects` | Every indexable URL, and every active redirect, for frontends that handle these themselves. |
+| `GET /events` | A server-sent event stream. Each content change arrives as a `content.changed` event. |
 
-## License
+Add `preview=1` to see drafts, with a token whose user may read private entries.
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Custom field values come back ready to render: images and files as objects with a URL and dimensions, relationships as entry summaries, repeaters and flexible content as arrays.
+
+### Frontend logins
+
+| Request | Purpose |
+| --- | --- |
+| `POST /auth/login` | `email`, `password`, optional `device_name`. Returns `token`, `expires_at`, and the user with their capabilities and custom fields. |
+| `POST /auth/register` | `name`, `email`, `password`, `password_confirmation`. Only when sign-ups are on in Settings. |
+| `GET /auth/me` | The token's user. |
+| `POST /auth/logout` | Revokes the token. |
+
+### Managing content over the API
+
+The admin's own API is also available at `/api/v1/admin` for tokens with the `admin` ability (logins have it). It mirrors the admin screens: `entries`, `media`, `menus`, `post-types`, `field-groups`, `options-pages`, `seo/settings`, `seo/redirects`, `users`, `roles`, `tokens`, `settings`. Run `cargo run -- route:list` for the full list.
+
+### Keeping a frontend fresh
+
+Pick whichever fits the frontend:
+
+- **Webhook.** Set `CMS_REVALIDATE_WEBHOOK` and the CMS POSTs `{ kind, action, id, path }` there on every change, with `CMS_REVALIDATE_SECRET` as a bearer token. This suits on-demand revalidation in Next.js, Nuxt, or Astro.
+- **Event stream.** Hold `GET /api/v1/events` open and react to `content.changed`.
+- **WebSockets.** Set `CMS_BROADCAST=true` and `BROADCAST_CONNECTION=reverb` to also publish on the public `cms` channel for Laravel Echo. This needs a Reverb server and a queue worker.
+- **ETags.** Every response carries one, so a conditional request costs a `304`.
+
+## Deploying on FlyWP
+
+The CMS ships as one Docker image. FlyWP's nginx proxy routes a domain to any container on its Docker network that declares `VIRTUAL_HOST`, and issues the certificate named in `LETSENCRYPT_HOST`. `docker-compose.yml` sets that up alongside a Postgres container.
+
+1. In FlyWP, create the site as a custom Docker container (or SSH to the server) and put this repository on the server.
+2. Check the proxy network's name with `docker network ls`. It is usually `wordpress-sites`.
+3. Configure and start:
+
+    ```shell
+    cp docker/flywp.env.example .env.production
+    docker compose --env-file .env.production build
+    docker compose --env-file .env.production run --rm cms key:generate --show   # paste into APP_KEY
+    docker compose --env-file .env.production up -d
+    ```
+
+On each start the container runs pending migrations, makes sure the default roles and post types exist, creates the administrator from `CMS_ADMIN_EMAIL` and `CMS_ADMIN_PASSWORD` if that user does not exist, and then serves on port 8000. `/up` is the health check.
+
+Uploads and logs live in the `storage` volume, and the database in the `database` volume. Back up both.
+
+The response cache lives inside the server process, which is what makes it fast. Run one `cms` container per site. To scale past one, put a CDN in front and purge it from the revalidation webhook.
+
+The same image runs other commands, for example a queue worker:
+
+```shell
+docker compose --env-file .env.production run --rm cms queue:work
+```
+
+## Configuration
+
+Standard Laravel for Rust settings are in `.env.example`. The CMS adds:
+
+| Variable | Purpose |
+| --- | --- |
+| `CMS_PUBLIC_API` | `true` lets anyone read published content without a key. |
+| `CMS_FRONTEND_URL` | The frontend's address, used for canonical URLs and sitemaps. Defaults to `APP_URL`. |
+| `CMS_REVALIDATE_WEBHOOK`, `CMS_REVALIDATE_SECRET` | Where to POST content changes. |
+| `CMS_ADMIN_EMAIL`, `CMS_ADMIN_PASSWORD`, `CMS_ADMIN_NAME` | The administrator `cms:install` creates. |
+| `CMS_TRUSTED_PROXIES` | Proxies to trust for `X-Forwarded-*`. Use `*` behind FlyWP's proxy. |
+| `CMS_BROADCAST` | `true` also announces changes over WebSockets. |
+
+## Where things are
+
+- `src/cms/` holds the CMS itself: access control, field definitions and their sanitizing and formatting, location rules, SEO, the response cache, and live updates.
+- `src/http/handlers/api/` is the content API, `src/http/handlers/admin/` the management API, and `src/http/handlers/panel/` the admin's login and shell.
+- `resources/js/admin/` is the admin interface.
+- `tests/` has a feature test file per area.

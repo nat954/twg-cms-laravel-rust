@@ -1,0 +1,13 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+target
+public/build
+public/hot
+bootstrap/ssr
+storage
+tests
+*.log

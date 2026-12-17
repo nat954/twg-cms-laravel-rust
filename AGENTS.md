@@ -1,12 +1,13 @@
-# Laravel for Rust Application
+# TWG CMS
 
-This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
+A headless CMS built on Laravel for Rust: a token-secured content API, a management API, and an Inertia + React + TypeScript + Tailwind admin at `/admin`. See `README.md` for the API and deployment.
 
 ## Project Layout
 
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
 - `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
-- `src/http/handlers/` — Request handlers organized by resource.
+- `src/cms/` — The CMS domain: access control, custom field definitions, location rules, SEO, the response cache, and live updates.
+- `src/http/handlers/` — Request handlers organized by resource: `api/` (content API), `admin/` (management API, mounted at `/api/v1/admin` for tokens and `/admin/api` for the session), `panel/` (admin login and shell).
 - `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
 - `src/models/` — Database models and factories.
 - `src/config/` — Application configuration structs.
@@ -14,6 +15,7 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - `src/events/` & `src/listeners/` — Application events and listeners.
 - `database/migrations/` — Database migrations.
 - `resources/js/pages/` — Inertia React page components.
+- `resources/js/admin/` — The admin interface, which routes itself inside the `Admin/App` page.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
 ## Commands
@@ -27,6 +29,9 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 
 ## Conventions
+
+- Call `cms::content::changed` after any write that alters what the content API serves. It clears the response cache and notifies frontends.
+- Read structures out of submitted JSON with `handlers::admin::submitted`, because blank inputs arrive as `null`.
 
 - Check the installed framework docs first. Never guess Laravel for Rust APIs from Laravel PHP or other Rust frameworks—use the `writing-laravel-rust-apps` skill to locate and read the exact Markdown docs for the installed `laravel-rust` version.
 - Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's factory and policy in the same file as the model, and group small sets of events or listeners together rather than splitting every type into its own file.

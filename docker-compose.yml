@@ -1,0 +1,57 @@
+# Runs the CMS as a custom Docker container on a FlyWP server.
+#
+# FlyWP's nginx-proxy routes a domain to any container on its network that
+# declares VIRTUAL_HOST, and issues the certificate named by LETSENCRYPT_HOST.
+# Copy docker/flywp.env.example to .env.production, fill it in, then run:
+#
+#   docker compose --env-file .env.production up -d --build
+
+services:
+    cms:
+        build: .
+        image: twg-cms:latest
+        restart: unless-stopped
+        env_file: .env.production
+        environment:
+            DATABASE_URL: postgres://cms:${POSTGRES_PASSWORD}@postgres:5432/cms
+            VIRTUAL_HOST: ${CMS_DOMAIN}
+            VIRTUAL_PORT: '8000'
+            LETSENCRYPT_HOST: ${CMS_DOMAIN}
+            LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL}
+        depends_on:
+            postgres:
+                condition: service_healthy
+        volumes:
+            - storage:/app/storage
+        networks:
+            - internal
+            - proxy
+
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: cms
+            POSTGRES_USER: cms
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U cms -d cms']
+            interval: 5s
+            timeout: 5s
+            retries: 12
+        volumes:
+            - database:/var/lib/postgresql
+        networks:
+            - internal
+
+volumes:
+    storage:
+    database:
+
+networks:
+    internal:
+    # The network FlyWP's nginx-proxy container is attached to. Check its name
+    # on your server with `docker network ls` and set FLYWP_NETWORK to match.
+    proxy:
+        external: true
+        name: ${FLYWP_NETWORK:-wordpress-sites}
