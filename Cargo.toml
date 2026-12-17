@@ -12,6 +12,7 @@ name = "app"
 [dependencies]
 bytes = "1"
 hex = "0.4.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 imagesize = "0.15.0"
 laravel-rust = { version = "0.4", features = ["database-postgres", "redis", "reverb"] }
 mimalloc = "0.1"

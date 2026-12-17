@@ -6,7 +6,7 @@ use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
 use super::{Listing, reject_invalid_fields};
-use crate::cms::access;
+use crate::cms::{access, revisions, schedule, terms};
 use crate::cms::content::{self, Presenter, Schema, entry_location, unique_slug};
 use crate::cms::fields::{self, FieldErrors};
 use crate::cms::location::{Location, Target};
@@ -94,8 +94,10 @@ pub async fn show(entry: Entry) -> laravel::Result<Json<Value>> {
         &EntrySeo::of(&entry),
     );
 
+    let terms = terms::ids_of_entry(entry.id).await?;
+
     Ok(Json(
-        json!({ "data": entry, "field_groups": groups, "seo_analysis": analysis }),
+        json!({ "data": entry, "terms": terms, "field_groups": groups, "seo_analysis": analysis }),
     ))
 }
 
@@ -150,6 +152,9 @@ pub struct NewEntry {
     fields: Value,
     #[serde(default)]
     seo: Value,
+    /// Term IDs by taxonomy, such as `{ "category": [3, 7] }`.
+    #[serde(default)]
+    terms: Value,
     published_at: Option<Timestamp>,
 }
 
@@ -187,9 +192,7 @@ pub async fn store(
     ));
     reject_invalid_fields(errors)?;
 
-    let published_at = input
-        .published_at
-        .or_else(|| (status == EntryStatus::Published).then(|| laravel::now().timestamp()));
+    let (status, published_at) = schedule::settle(status, input.published_at);
 
     let entry = create!(Entry {
         post_type: &post_type.slug,
@@ -209,6 +212,9 @@ pub async fn store(
         published_at,
     })
     .await?;
+
+    terms::sync(entry.id, &entry.post_type, &input.terms).await?;
+    revisions::record(&entry, Some(user.id)).await?;
 
     content::changed("entry", "created", entry.id, Some(entry.path.clone())).await?;
 
@@ -234,6 +240,7 @@ pub struct EditEntry {
     menu_order: Sometimes<i32>,
     fields: Sometimes<Value>,
     seo: Sometimes<Value>,
+    terms: Sometimes<Value>,
     published_at: Sometimes<Option<Timestamp>>,
     #[validate(exists(User::id))]
     author_id: Sometimes<Option<u64>>,
@@ -283,28 +290,20 @@ pub async fn update(
     if let Sometimes::Present(seo) = &input.seo {
         update = update.seo(seo_value(seo)?);
     }
-    if let Sometimes::Present(published_at) = input.published_at {
-        update = update.published_at(published_at);
-    }
     if let Sometimes::Present(author_id) = input.author_id
         && author_id != current.author_id
     {
         access::authorize(&user, "entries.edit_others").await?;
         update = update.author_id(author_id);
     }
-    if let Sometimes::Present(status) = input.status
-        && status != current.status
-    {
-        let status = permitted_status(&user, status).await?;
+    let wanted_status = match input.status {
+        Sometimes::Present(status) if status != current.status => permitted_status(&user, status).await?,
+        _ => current.status,
+    };
+    let wanted_time = input.published_at.present().copied().unwrap_or(current.published_at);
+    let (status, published_at) = schedule::settle(wanted_status, wanted_time);
+    update = update.status(status).published_at(published_at);
 
-        if status == EntryStatus::Published
-            && current.published_at.is_none()
-            && !matches!(input.published_at, Sometimes::Present(Some(_)))
-        {
-            update = update.published_at(laravel::now());
-        }
-        update = update.status(status);
-    }
     if let Sometimes::Present(values) = &input.fields {
         let template = input
             .template
@@ -324,6 +323,13 @@ pub async fn update(
     }
 
     update.await?;
+
+    if let Sometimes::Present(submitted) = &input.terms {
+        terms::sync(entry.id, &entry.post_type, submitted).await?;
+    }
+    if revisions::differs(&current, &entry) {
+        revisions::record(&entry, Some(user.id)).await?;
+    }
 
     if entry.path != previous_path {
         content::refresh_descendant_paths(&entry, &presenter.post_types).await?;
@@ -371,7 +377,7 @@ pub async fn destroy(
 }
 
 /// Authors may change their own entries. Changing someone else's takes `capability`.
-async fn authorize_change(user: &User, entry: &Entry, capability: &str) -> laravel::Result<()> {
+pub(super) async fn authorize_change(user: &User, entry: &Entry, capability: &str) -> laravel::Result<()> {
     if entry.author_id == Some(user.id) {
         return Ok(());
     }
@@ -381,7 +387,7 @@ async fn authorize_change(user: &User, entry: &Entry, capability: &str) -> larav
 
 /// Without the right to publish, a request to publish becomes a request for review.
 async fn permitted_status(user: &User, wanted: EntryStatus) -> laravel::Result<EntryStatus> {
-    let publishes = matches!(wanted, EntryStatus::Published | EntryStatus::Private);
+    let publishes = matches!(wanted, EntryStatus::Published | EntryStatus::Private | EntryStatus::Scheduled);
 
     if publishes && !access::can(user, "entries.publish").await? {
         return Ok(EntryStatus::Pending);

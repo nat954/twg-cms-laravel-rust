@@ -14,19 +14,29 @@ async fn images_upload_with_their_dimensions(app: Application) -> laravel::Resul
         .post("/api/v1/admin/media")
         .token(&token)
         .form([("alt", "A paddock")])
-        .attach("file", Attachment::fake_image("../../paddock.png", 640, 480))
+        .attach("file", Attachment::fake_image("../../paddock.png", 1000, 500))
         .await
         .assert_created()
         .assert_json_path("data.filename", "paddock.png")
         .assert_json_path("data.mime_type", "image/png")
-        .assert_json_path("data.width", 640)
-        .assert_json_path("data.height", 480)
+        .assert_json_path("data.width", 1000)
+        .assert_json_path("data.height", 500)
+        .assert_json_path("data.sizes.thumbnail.width", 300)
+        .assert_json_path("data.sizes.thumbnail.height", 300)
+        .assert_json_path("data.sizes.small.width", 480)
+        .assert_json_path("data.sizes.small.height", 240)
+        .assert_json_path("data.sizes.medium.width", 768)
+        .assert_json_missing_path("data.sizes.large")
         .assert_json_path("data.alt", "A paddock")
         .json();
 
     let media = Media::find_or_fail(uploaded["data"]["id"].as_u64().unwrap()).await?;
     assert!(media.path.starts_with("media/"));
     disk.assert_exists(&media.path).await;
+    assert!(uploaded["data"]["srcset"].as_str().unwrap().ends_with(" 1000w"));
+    let small = media.sizes["small"].path.clone();
+    assert_eq!(small, media.path.replace(".png", "-480x240.png"));
+    disk.assert_exists(&small).await;
 
     app.get(format!("/api/v1/media/{}", media.id))
         .token(content_key_for(&admin).await?)
@@ -50,6 +60,7 @@ async fn images_upload_with_their_dimensions(app: Application) -> laravel::Resul
         .await
         .assert_no_content();
     disk.assert_missing(&media.path).await;
+    disk.assert_missing(&small).await;
 
     Ok(())
 }

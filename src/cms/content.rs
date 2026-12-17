@@ -14,8 +14,9 @@ use crate::cms::fields::{self, FieldDefinition, References, Resolved};
 use crate::cms::live::LiveUpdates;
 use crate::cms::location::{Location, Target};
 use crate::cms::settings::{General, absolute_url};
+use crate::cms::terms;
 use crate::config::cms::Cms;
-use crate::models::{Entry, FieldGroup, Media, Menu, MenuItem, OptionsPage, PostType, User};
+use crate::models::{Entry, FieldGroup, Media, Menu, MenuItem, OptionsPage, PostType, Taxonomy, User};
 
 /// The active field groups, ready to answer which fields apply where.
 pub struct Schema {
@@ -84,13 +85,15 @@ pub struct Presenter {
     pub schema: Schema,
     pub general: General,
     pub post_types: HashMap<String, PostType>,
+    pub taxonomies: HashMap<String, Taxonomy>,
     /// Whether drafts and private entries may appear in the output.
     pub include_private: bool,
 }
 
 impl Presenter {
     pub async fn load(include_private: bool) -> laravel::Result<Self> {
-        let (schema, general, post_types) = task::try_join!(Schema::load(), General::read(), PostType::all())?;
+        let (schema, general, post_types, taxonomies) =
+            task::try_join!(Schema::load(), General::read(), PostType::all(), Taxonomy::all())?;
 
         Ok(Self {
             schema,
@@ -99,6 +102,7 @@ impl Presenter {
                 .into_iter()
                 .map(|post_type| (post_type.slug.clone(), post_type))
                 .collect(),
+            taxonomies: taxonomies.into_iter().map(|taxonomy| (taxonomy.slug.clone(), taxonomy)).collect(),
             include_private,
         })
     }
@@ -118,6 +122,7 @@ impl Presenter {
         }
 
         let resolved = self.resolve(references).await?;
+        let filed = terms::of_entries(&entries.iter().map(|entry| entry.id).collect::<Vec<_>>()).await?;
 
         let presented = entries
             .iter()
@@ -139,6 +144,7 @@ impl Presenter {
                     "author": entry.author_id.and_then(|id| resolved.users.get(&id)),
                     "featured_media": entry.featured_media_id.and_then(|id| resolved.media.get(&id)),
                     "fields": fields::format(fields, &entry.fields, &resolved),
+                    "terms": terms::grouped(filed.get(&entry.id).map(Vec::as_slice).unwrap_or_default(), &self.taxonomies),
                     "published_at": entry.published_at,
                     "created_at": entry.created_at,
                     "updated_at": entry.updated_at,
@@ -265,9 +271,35 @@ impl Presenter {
 }
 
 pub async fn media_json(media: &Media) -> laravel::Result<Value> {
+    let disk = storage::disk(&media.disk)?;
+
+    let mut sizes = Map::new();
+    let mut widths = Vec::new();
+
+    for (name, size) in media.sizes.iter() {
+        let url = disk.url(&size.path).await?;
+
+        if name != "thumbnail" {
+            widths.push((size.width, url.clone()));
+        }
+        sizes.insert(name.clone(), json!({ "url": url, "width": size.width, "height": size.height }));
+    }
+
+    let url = disk.url(&media.path).await?;
+
+    // The original closes the list, so the browser can still pick it on the largest screens.
+    widths.sort_by_key(|(width, _)| *width);
+    let srcset = match media.width {
+        Some(width) if !widths.is_empty() => {
+            widths.push((u32::try_from(width).unwrap_or_default(), url.clone()));
+            Some(widths.iter().map(|(width, url)| format!("{url} {width}w")).collect::<Vec<_>>().join(", "))
+        }
+        _ => None,
+    };
+
     Ok(json!({
         "id": media.id,
-        "url": storage::disk(&media.disk)?.url(&media.path).await?,
+        "url": url,
         "filename": media.filename,
         "mime_type": media.mime_type,
         "size": media.size,
@@ -276,6 +308,8 @@ pub async fn media_json(media: &Media) -> laravel::Result<Value> {
         "alt": media.alt,
         "title": media.title,
         "caption": media.caption,
+        "sizes": sizes,
+        "srcset": srcset,
     }))
 }
 

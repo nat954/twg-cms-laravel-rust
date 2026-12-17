@@ -23,7 +23,7 @@ pub async fn install(
     console: &mut Console,
 ) -> laravel::Result<()> {
     cms::install::defaults().await?;
-    console.info("Default roles and post types are in place.");
+    console.info("Default roles, post types, and taxonomies are in place.");
 
     let config = laravel::config().section::<Cms>().clone();
     let name = name.or(config.admin_name).unwrap_or_else(|| "Administrator".to_owned());

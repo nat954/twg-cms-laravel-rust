@@ -7,10 +7,14 @@ pub mod media;
 pub mod menus;
 pub mod options_pages;
 pub mod post_types;
+pub mod restorations;
+pub mod revisions;
 pub mod roles;
 pub mod seo;
 pub mod session;
 pub mod settings;
+pub mod taxonomies;
+pub mod terms;
 pub mod tokens;
 pub mod users;
 

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::Listing;
 use crate::cms::content::{self, media_json};
+use crate::cms::images;
 use crate::models::{Media, User};
 
 const ALLOWED_TYPES: &[&str] = &[
@@ -99,7 +100,9 @@ pub async fn store(
 
     let now = laravel::now();
     let directory = format!("media/{}/{:02}", now.year(), now.month());
+    let original = if images::resizable(&mime_type) { tokio::fs::read(upload.file.path()).await? } else { Vec::new() };
     let path = upload.file.store(&directory).disk("public").await?;
+    let sizes = images::generate("public", &path, &mime_type, original).await?;
 
     let media = create!(Media {
         disk: "public",
@@ -112,6 +115,7 @@ pub async fn store(
         alt: upload.alt.clone(),
         title: upload.title.clone(),
         uploaded_by: user.id,
+        sizes,
     })
     .await?;
 
@@ -138,6 +142,7 @@ pub async fn update(mut media: Media, Valid(input): Valid<EditMedia>) -> laravel
 
 pub async fn destroy(media: Media) -> laravel::Result<NoContent> {
     storage::disk(&media.disk)?.delete(&media.path).await?;
+    images::remove(&media.disk, &media.sizes).await?;
 
     let id = media.id;
     media.delete().await?;

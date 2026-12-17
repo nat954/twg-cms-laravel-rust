@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::cms::cache;
+use crate::cms::{cache, terms};
 use crate::cms::content::Presenter;
 use crate::cms::seo::{self, SeoSettings};
 use crate::cms::settings::absolute_url;
@@ -20,7 +20,7 @@ pub async fn sitemap(request: Request) -> laravel::Result<Response> {
             .get()
             .await?;
 
-        let urls: Vec<_> = entries
+        let mut urls: Vec<_> = entries
             .iter()
             .filter(|entry| {
                 presenter.post_types.get(&entry.post_type).is_some_and(|post_type| seo::in_sitemap(entry, post_type, &settings))
@@ -31,6 +31,12 @@ pub async fn sitemap(request: Request) -> laravel::Result<Response> {
                 json!({ "type": entry.post_type, "url": absolute_url(&path), "path": path, "updated_at": entry.updated_at })
             })
             .collect();
+
+        if !settings.noindex_site {
+            for (taxonomy, path) in terms::archives(&presenter).await? {
+                urls.push(json!({ "type": taxonomy, "url": absolute_url(&path), "path": path, "updated_at": null }));
+            }
+        }
 
         Ok(json!({ "data": urls }))
     })

@@ -41,6 +41,7 @@ pub struct Location<'a> {
     pub user_role: Option<&'a str>,
     pub menu: Option<&'a str>,
     pub menu_location: Option<&'a str>,
+    pub taxonomy: Option<&'a str>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +52,7 @@ pub enum Target {
     User,
     Menu,
     MenuItem,
+    Term,
 }
 
 impl Location<'_> {
@@ -92,6 +94,7 @@ impl Location<'_> {
             ("user_role" | "current_user_role", Target::User) => value == "all" || self.user_role == Some(value),
             ("nav_menu", Target::Menu) => menu(),
             ("nav_menu_item", Target::MenuItem) => menu(),
+            ("taxonomy", Target::Term) => value == "all" || self.taxonomy == Some(value),
             _ => return false,
         };
 

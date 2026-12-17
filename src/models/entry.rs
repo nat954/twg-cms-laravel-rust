@@ -9,6 +9,8 @@ use serde_json::Value;
 pub enum EntryStatus {
     Draft,
     Pending,
+    /// Becomes `Published` once `published_at` arrives.
+    Scheduled,
     Published,
     Private,
     Trash,

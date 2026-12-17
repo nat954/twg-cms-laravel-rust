@@ -3,9 +3,10 @@
 use laravel::model::create;
 
 use crate::cms::access::{AccessCache, DEFAULT_ROLES};
-use crate::models::{PostType, Role};
+use crate::models::{PostType, Role, Taxonomy};
 
-/// Creates the default roles and the `page` and `post` types. Safe to run
+/// Creates the default roles, the `page` and `post` types, and the
+/// `category` and `tag` taxonomies. Safe to run
 /// again: records that already exist are left alone.
 pub async fn defaults() -> laravel::Result<()> {
     for role in DEFAULT_ROLES {
@@ -54,6 +55,31 @@ pub async fn defaults() -> laravel::Result<()> {
             is_system: true,
             supports: supports(&["title", "editor", "excerpt", "thumbnail", "author"]),
             menu_position: 11,
+        })
+        .await?;
+    }
+
+    if !Taxonomy::query().filter(Taxonomy::slug.eq("category")).exists().await? {
+        create!(Taxonomy {
+            slug: "category",
+            name: "Categories",
+            singular_name: "Category",
+            hierarchical: true,
+            is_system: true,
+            post_types: supports(&["post"]),
+            menu_position: 1,
+        })
+        .await?;
+    }
+
+    if !Taxonomy::query().filter(Taxonomy::slug.eq("tag")).exists().await? {
+        create!(Taxonomy {
+            slug: "tag",
+            name: "Tags",
+            singular_name: "Tag",
+            is_system: true,
+            post_types: supports(&["post"]),
+            menu_position: 2,
         })
         .await?;
     }

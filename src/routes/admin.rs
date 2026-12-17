@@ -1,7 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    entries, field_groups, media, menus, options_pages, post_types, roles, seo, session, settings, tokens, users,
+    entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session, settings,
+    taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -31,6 +32,17 @@ pub fn routes(route: &mut Router) {
                 .delete("/entries/{entry}", entries::destroy)
                 .middleware(can("entries.delete"));
             route.post("/seo/analyze", seo::analyze);
+
+            route.get("/entries/{entry}/revisions", revisions::index);
+            route.get("/revisions/{revision}", revisions::show);
+            route.post("/revisions/{revision}/restoration", restorations::store).middleware(can("entries.edit"));
+
+            route.get("/terms", terms::index);
+            route.middleware(can("terms.manage")).group(|route| {
+                route.post("/terms", terms::store);
+                route.put("/terms/{term}", terms::update);
+                route.delete("/terms/{term}", terms::destroy);
+            });
         });
 
         route.middleware(can("media.view")).group(|route| {
@@ -61,6 +73,13 @@ pub fn routes(route: &mut Router) {
             route.post("/post-types", post_types::store);
             route.put("/post-types/{post_type}", post_types::update);
             route.delete("/post-types/{post_type}", post_types::destroy);
+        });
+
+        route.get("/taxonomies", taxonomies::index);
+        route.middleware(can("post_types.manage")).group(|route| {
+            route.post("/taxonomies", taxonomies::store);
+            route.put("/taxonomies/{taxonomy}", taxonomies::update);
+            route.delete("/taxonomies/{taxonomy}", taxonomies::destroy);
         });
 
         route.middleware(can("fields.manage")).group(|route| {

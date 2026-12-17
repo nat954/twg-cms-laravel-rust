@@ -9,6 +9,7 @@ pub mod options;
 pub mod paths;
 pub mod seo;
 pub mod site;
+pub mod terms;
 
 use laravel::auth::Auth;
 use laravel::prelude::*;

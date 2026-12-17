@@ -2,14 +2,14 @@ use laravel::auth::Auth;
 use laravel::model::update;
 use laravel::prelude::*;
 use regex::Regex;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::entries::{detailed, visible};
 use super::previewing;
-use crate::cms::cache;
-use crate::cms::content::normalize_path;
+use crate::cms::content::{Presenter, normalize_path};
+use crate::cms::{cache, terms};
 use crate::cms::settings::General;
-use crate::models::{Entry, Redirect, User};
+use crate::models::{Entry, Redirect, Term, User};
 
 #[laravel::query]
 pub struct Lookup {
@@ -39,6 +39,10 @@ pub async fn show(auth: Auth<User>, Query(lookup): Query<Lookup>, request: Reque
             return Ok(json!({ "type": "entry", "data": detailed(&entry, preview).await? }));
         }
 
+        if let Some(term) = term_at(&path).await? {
+            return Ok(json!({ "type": "term", "data": term }));
+        }
+
         if let Some((mut redirect, destination)) = redirect_for(&path).await? {
             update!(redirect { hits += 1 }).await?;
 
@@ -51,6 +55,27 @@ pub async fn show(auth: Auth<User>, Query(lookup): Query<Lookup>, request: Reque
         Err(laravel::abort_with(404, "Nothing lives at this path."))
     })
     .await
+}
+
+/// A term's archive lives at its taxonomy's base path followed by its slug.
+async fn term_at(path: &str) -> laravel::Result<Option<Value>> {
+    let Some((base, slug)) = path.rsplit_once('/') else {
+        return Ok(None);
+    };
+
+    let presenter = Presenter::load(false).await?;
+    let Some(taxonomy) = presenter.taxonomies.values().find(|taxonomy| taxonomy.is_public && taxonomy.base_path() == base) else {
+        return Ok(None);
+    };
+
+    let term = Term::query().filter(Term::taxonomy.eq(&taxonomy.slug)).filter(Term::slug.eq(slug)).first().await?;
+    let Some(term) = term else {
+        return Ok(None);
+    };
+
+    let count = terms::live_counts(&taxonomy.slug).await?.get(&term.id).copied().unwrap_or_default();
+
+    Ok(Some(terms::present(&presenter, taxonomy, &term, count).await?))
 }
 
 async fn redirect_for(path: &str) -> laravel::Result<Option<(Redirect, String)>> {

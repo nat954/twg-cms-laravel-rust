@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 use crate::cms::access::{AccessCache, CAPABILITIES};
 use crate::cms::settings::General;
-use crate::models::{Entry, EntryStatus, Media, OptionsPage, PostType, User};
+use crate::models::{Entry, EntryStatus, Media, OptionsPage, PostType, Taxonomy, User};
 
 /// What the admin needs to draw itself for the signed-in user.
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Value>> {
@@ -28,6 +28,7 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<J
             "capabilities": capabilities,
             "all_capabilities": CAPABILITIES.iter().map(|(name, description)| json!({ "name": name, "description": description })).collect::<Vec<_>>(),
             "post_types": post_types,
+            "taxonomies": Taxonomy::query().order_by(Taxonomy::menu_position).order_by(Taxonomy::id).get().await?,
             "options_pages": options_pages,
             "general": General::read().await?,
         }

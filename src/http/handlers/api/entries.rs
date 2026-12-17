@@ -1,4 +1,5 @@
 use laravel::auth::Auth;
+use laravel::db::{self, col};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
@@ -6,7 +7,7 @@ use super::previewing;
 use crate::cms::cache;
 use crate::cms::content::Presenter;
 use crate::cms::seo::{self, SeoSettings};
-use crate::models::{Entry, EntryStatus, PostType, Setting, User};
+use crate::models::{Entry, EntryStatus, PostType, Setting, Term, User};
 
 #[laravel::query]
 #[derive(Debug)]
@@ -32,6 +33,10 @@ pub struct EntryFilters {
     /// A top-level custom field to match against `meta_value`.
     meta_key: Option<String>,
     meta_value: Option<String>,
+    /// With `term`, only entries filed under those terms or their descendants.
+    taxonomy: Option<String>,
+    /// Comma-separated term slugs or IDs.
+    term: Option<String>,
     #[default]
     preview: bool,
 }
@@ -88,6 +93,12 @@ pub async fn index(
                 .all(|character| character.is_ascii_alphanumeric() || character == '_')
         {
             query = query.filter(Entry::fields.path(key).eq(value.as_str()));
+        }
+
+        if let (Some(taxonomy), Some(wanted)) = (&filters.taxonomy, &filters.term) {
+            let filed = db::table("entry_terms").select(["entry_id"]).filter(col("term_id").is_in(term_ids(taxonomy, wanted).await?));
+
+            query = query.filter(Entry::id.is_in(filed));
         }
 
         let total = query.clone().count().await?;
@@ -171,6 +182,29 @@ pub async fn show(
         Ok(json!({ "data": detailed(&entry, preview).await? }))
     })
     .await
+}
+
+/// The IDs of the named terms and of every term beneath them.
+async fn term_ids(taxonomy: &str, wanted: &str) -> laravel::Result<Vec<u64>> {
+    let terms = Term::query().filter(Term::taxonomy.eq(taxonomy)).get().await?;
+    let wanted: Vec<&str> = wanted.split(',').map(str::trim).collect();
+
+    let mut ids: Vec<u64> = terms
+        .iter()
+        .filter(|term| wanted.contains(&term.slug.as_str()) || wanted.contains(&term.id.to_string().as_str()))
+        .map(|term| term.id)
+        .collect();
+
+    let mut checked = 0;
+    while checked < ids.len() {
+        let parent = ids[checked];
+        let children: Vec<u64> =
+            terms.iter().filter(|term| term.parent_id == Some(parent) && !ids.contains(&term.id)).map(|term| term.id).collect();
+        ids.extend(children);
+        checked += 1;
+    }
+
+    Ok(ids)
 }
 
 pub(crate) fn visible(entry: &Entry, preview: bool) -> bool {

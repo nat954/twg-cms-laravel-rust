@@ -41,6 +41,9 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
             .collect();
         post_types.sort_by_key(|post_type| (post_type.menu_position, post_type.id));
 
+        let mut taxonomies: Vec<_> = presenter.taxonomies.values().filter(|taxonomy| taxonomy.is_public).collect();
+        taxonomies.sort_by_key(|taxonomy| (taxonomy.menu_position, taxonomy.id));
+
         Ok(json!({
             "data": {
                 "name": presenter.general.site_name,
@@ -49,6 +52,14 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
                 "url": frontend_url(),
                 "front_page": front_page,
                 "registration_enabled": presenter.general.registration_enabled,
+                "taxonomies": taxonomies.iter().map(|taxonomy| json!({
+                    "slug": taxonomy.slug,
+                    "name": taxonomy.name,
+                    "singular_name": taxonomy.singular_name,
+                    "base_path": taxonomy.base_path(),
+                    "hierarchical": taxonomy.hierarchical,
+                    "post_types": taxonomy.post_types,
+                })).collect::<Vec<_>>(),
                 "post_types": post_types.iter().map(|post_type| json!({
                     "slug": post_type.slug,
                     "name": post_type.name,
