@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, type Json } from '../api';
-import { EntryPicker, FieldSet, MediaPicker, MediaThumb, moved, uploadMedia } from '../fields';
+import { EntryPicker, FieldSet, MediaPicker, MediaThumb, moved, uploadMedia, useWindowFileDrop } from '../fields';
 import { allows, useSession } from '../session';
 import {
     Button,
@@ -128,18 +128,20 @@ export function MediaLibrary() {
     const [editing, setEditing] = useState<Json>(null);
     const { run, busy } = useAction();
 
-    const upload = (files: FileList | null) => {
-        if (files?.length) {
+    const canUpload = allows(session, 'media.upload');
+    const upload = (files: FileList | File[] | null) => {
+        if (files?.length && canUpload) {
             void run(() => uploadMedia(files), 'Uploaded.').then(reload);
         }
     };
+    const dragging = useWindowFileDrop(upload) && canUpload;
 
     return (
         <div className="flex flex-col gap-4">
             <PageHeader
                 title="Media"
                 actions={
-                    allows(session, 'media.upload') && (
+                    canUpload && (
                         <label className="inline-flex cursor-pointer items-center rounded-md bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800">
                             {busy ? 'Uploading…' : 'Upload files'}
                             <input
@@ -159,14 +161,7 @@ export function MediaLibrary() {
                 onChange={(event) => setSearch(event.target.value)}
             />
             {data ? (
-                <div
-                    className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6"
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                        event.preventDefault();
-                        upload(event.dataTransfer.files);
-                    }}
-                >
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
                     {data.data.map((media: Json) => (
                         <button
                             key={media.id}
@@ -180,12 +175,19 @@ export function MediaLibrary() {
                     ))}
                     {data.data.length === 0 && (
                         <p className="col-span-full p-8 text-center text-sm text-zinc-500">
-                            Drop files here or use Upload.
+                            Drop files anywhere on this page, or use Upload.
                         </p>
                     )}
                 </div>
             ) : (
                 <Loading error={error} />
+            )}
+            {dragging && (
+                <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-emerald-900/40 p-6">
+                    <div className="rounded-xl border-2 border-dashed border-white bg-emerald-700 px-10 py-8 text-lg font-semibold text-white shadow-xl">
+                        Drop files to upload
+                    </div>
+                </div>
             )}
             {editing && (
                 <Modal title={editing.filename} onClose={() => setEditing(null)}>

@@ -683,10 +683,23 @@ export function MediaPicker({
     const chosen = ids(value);
     const records = useRecords(chosen, (id) => `/media/${id}`);
     const [open, setOpen] = useState(false);
+    const { run, busy } = useAction();
     const remove = (id: number) => onChange(multiple ? chosen.filter((item) => item !== id) : null);
+    const upload = (files: File[]) => {
+        if (files.length > 0) {
+            void run(async () => {
+                const uploaded = await uploadMedia(multiple ? files : files.slice(0, 1));
+                onChange(multiple ? [...chosen, ...uploaded.map((media) => media.id)] : uploaded[0].id);
+            }, 'Uploaded.');
+        }
+    };
 
     return (
-        <div className="flex flex-col gap-2">
+        <FileDrop
+            onFiles={upload}
+            label={multiple ? 'Drop files to upload' : 'Drop a file to upload'}
+            className="flex flex-col gap-2 rounded-md border border-dashed border-zinc-300 p-2.5"
+        >
             {chosen.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                     {chosen.map((id) => (
@@ -710,10 +723,11 @@ export function MediaPicker({
                     ))}
                 </div>
             )}
-            <div>
-                <Button onClick={() => setOpen(true)}>
-                    {multiple ? 'Add media' : chosen.length > 0 ? 'Replace' : 'Choose media'}
+            <div className="flex flex-wrap items-center gap-3">
+                <Button onClick={() => setOpen(true)} disabled={busy}>
+                    {busy ? 'Uploading…' : multiple ? 'Add media' : chosen.length > 0 ? 'Replace' : 'Choose media'}
                 </Button>
+                <span className="text-xs text-zinc-500">or drop {multiple ? 'files' : 'a file'} here</span>
             </div>
             {open && (
                 <MediaLibrary
@@ -726,7 +740,7 @@ export function MediaPicker({
                     }}
                 />
             )}
-        </div>
+        </FileDrop>
     );
 }
 
@@ -761,6 +775,115 @@ export async function uploadMedia(files: FileList | File[]): Promise<Json[]> {
     return uploaded;
 }
 
+function carriesFiles(event: { dataTransfer: DataTransfer | null }): boolean {
+    return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+}
+
+/** An area that takes files dragged in from the desktop. */
+export function FileDrop({
+    onFiles,
+    children,
+    className,
+    label = 'Drop files to upload',
+}: {
+    onFiles: (files: File[]) => void;
+    children: ReactNode;
+    className?: string;
+    label?: string;
+}) {
+    const [over, setOver] = useState(false);
+    const depth = useRef(0);
+
+    return (
+        <div
+            className={`relative ${className ?? ''}`}
+            onDragEnter={(event) => {
+                if (carriesFiles(event)) {
+                    depth.current += 1;
+                    setOver(true);
+                }
+            }}
+            onDragLeave={(event) => {
+                if (carriesFiles(event)) {
+                    depth.current = Math.max(depth.current - 1, 0);
+                    setOver(depth.current > 0);
+                }
+            }}
+            onDragOver={(event) => {
+                if (carriesFiles(event)) {
+                    event.preventDefault();
+                }
+            }}
+            onDrop={(event) => {
+                if (carriesFiles(event)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    depth.current = 0;
+                    setOver(false);
+                    onFiles(Array.from(event.dataTransfer.files));
+                }
+            }}
+        >
+            {children}
+            {over && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-md border-2 border-dashed border-emerald-600 bg-emerald-50/90 text-sm font-medium text-emerald-900">
+                    {label}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** Takes files dropped anywhere in the window for as long as the screen is shown. */
+export function useWindowFileDrop(onFiles: (files: File[]) => void): boolean {
+    const [over, setOver] = useState(false);
+    const latest = useRef(onFiles);
+    latest.current = onFiles;
+
+    useEffect(() => {
+        let depth = 0;
+        const enter = (event: DragEvent) => {
+            if (carriesFiles(event)) {
+                depth += 1;
+                setOver(true);
+            }
+        };
+        const leave = (event: DragEvent) => {
+            if (carriesFiles(event)) {
+                depth = Math.max(depth - 1, 0);
+                setOver(depth > 0);
+            }
+        };
+        const hover = (event: DragEvent) => {
+            if (carriesFiles(event)) {
+                event.preventDefault();
+            }
+        };
+        const drop = (event: DragEvent) => {
+            if (carriesFiles(event)) {
+                event.preventDefault();
+                depth = 0;
+                setOver(false);
+                latest.current(Array.from(event.dataTransfer?.files ?? []));
+            }
+        };
+
+        window.addEventListener('dragenter', enter);
+        window.addEventListener('dragleave', leave);
+        window.addEventListener('dragover', hover);
+        window.addEventListener('drop', drop);
+
+        return () => {
+            window.removeEventListener('dragenter', enter);
+            window.removeEventListener('dragleave', leave);
+            window.removeEventListener('dragover', hover);
+            window.removeEventListener('drop', drop);
+        };
+    }, []);
+
+    return over;
+}
+
 function MediaLibrary({ onClose, onPick }: { onClose: () => void; onPick: (media: Json) => void }) {
     const [search, setSearch] = useState('');
     const [items, setItems] = useState<Json[]>([]);
@@ -776,9 +899,18 @@ function MediaLibrary({ onClose, onPick }: { onClose: () => void; onPick: (media
         };
     }, [search, version]);
 
+    const upload = (files: File[]) => {
+        if (files.length > 0) {
+            void run(async () => {
+                await uploadMedia(files);
+                setVersion((value) => value + 1);
+            }, 'Uploaded.');
+        }
+    };
+
     return (
         <Modal wide title="Media library" onClose={onClose}>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                 <Input
                     className="max-w-xs"
                     placeholder="Search…"
@@ -791,33 +923,30 @@ function MediaLibrary({ onClose, onPick }: { onClose: () => void; onPick: (media
                         type="file"
                         multiple
                         className="hidden"
-                        onChange={(event) => {
-                            const files = event.target.files;
-
-                            if (files?.length) {
-                                void run(async () => {
-                                    await uploadMedia(files);
-                                    setVersion((value) => value + 1);
-                                }, 'Uploaded.');
-                            }
-                        }}
+                        onChange={(event) => upload(Array.from(event.target.files ?? []))}
                     />
                 </label>
             </div>
-            <div className="grid max-h-[60vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
-                {items.map((media) => (
-                    <button
-                        key={media.id}
-                        type="button"
-                        onClick={() => onPick(media)}
-                        className="overflow-hidden rounded-md border border-zinc-200 text-left hover:ring-2 hover:ring-emerald-600"
-                    >
-                        <MediaThumb media={media} />
-                        <p className="truncate px-1.5 py-1 text-xs text-zinc-600">{media.filename}</p>
-                    </button>
-                ))}
-            </div>
-            {items.length === 0 && <p className="text-center text-sm text-zinc-500">No media found.</p>}
+            <FileDrop onFiles={upload} className="min-h-40">
+                <div className="grid max-h-[60vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
+                    {items.map((media) => (
+                        <button
+                            key={media.id}
+                            type="button"
+                            onClick={() => onPick(media)}
+                            className="overflow-hidden rounded-md border border-zinc-200 text-left hover:ring-2 hover:ring-emerald-600"
+                        >
+                            <MediaThumb media={media} />
+                            <p className="truncate px-1.5 py-1 text-xs text-zinc-600">{media.filename}</p>
+                        </button>
+                    ))}
+                </div>
+                {items.length === 0 && (
+                    <p className="py-10 text-center text-sm text-zinc-500">
+                        No media found. Drop files here to upload.
+                    </p>
+                )}
+            </FileDrop>
         </Modal>
     );
 }

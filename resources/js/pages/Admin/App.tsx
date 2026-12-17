@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, type Json } from '../../admin/api';
 import {
     Dashboard,
@@ -64,6 +64,11 @@ interface NavItem {
     label: string;
     href: string;
     needs?: string;
+    children?: NavItem[];
+}
+
+function termsLink(taxonomy: { name: string; slug: string }): NavItem {
+    return { label: taxonomy.name, href: `/admin/terms/${taxonomy.slug}`, needs: 'entries.view' };
 }
 
 function Shell({ session }: { session: Session }) {
@@ -80,12 +85,16 @@ function Shell({ session }: { session: Session }) {
                     label: type.name,
                     href: `/admin/entries/${type.slug}`,
                     needs: 'entries.view',
+                    children: session.taxonomies
+                        .filter((taxonomy) => (taxonomy.post_types ?? []).includes(type.slug))
+                        .map(termsLink),
                 })),
-                ...session.taxonomies.map((taxonomy) => ({
-                    label: taxonomy.name,
-                    href: `/admin/terms/${taxonomy.slug}`,
-                    needs: 'entries.view',
-                })),
+                ...session.taxonomies
+                    .filter(
+                        (taxonomy) =>
+                            !session.post_types.some((type) => (taxonomy.post_types ?? []).includes(type.slug)),
+                    )
+                    .map(termsLink),
                 { label: 'Media', href: '/admin/media', needs: 'media.view' },
                 { label: 'Menus', href: '/admin/menus', needs: 'menus.manage' },
                 ...session.options_pages.map((page) => ({
@@ -124,6 +133,7 @@ function Shell({ session }: { session: Session }) {
 
     const active = (href: string) =>
         href === '/admin' ? path === '/admin' : path === href || path.startsWith(`${href}/`);
+    const expanded = (item: NavItem) => active(item.href) || (item.children ?? []).some((child) => active(child.href));
 
     return (
         <div className="min-h-screen bg-zinc-100 text-zinc-900 lg:flex">
@@ -145,14 +155,29 @@ function Shell({ session }: { session: Session }) {
                                         {heading}
                                     </p>
                                     {visible.map((item) => (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            onClick={() => setOpen(false)}
-                                            className={`block rounded-md px-2 py-1.5 text-sm ${active(item.href) ? 'bg-emerald-700 text-white' : 'hover:bg-zinc-800 hover:text-white'}`}
-                                        >
-                                            {item.label}
-                                        </Link>
+                                        <Fragment key={item.href}>
+                                            <Link
+                                                href={item.href}
+                                                onClick={() => setOpen(false)}
+                                                className={`block rounded-md px-2 py-1.5 text-sm ${active(item.href) ? 'bg-emerald-700 text-white' : 'hover:bg-zinc-800 hover:text-white'}`}
+                                            >
+                                                {item.label}
+                                            </Link>
+                                            {expanded(item) && (item.children ?? []).length > 0 && (
+                                                <div className="my-1 ml-3 flex flex-col border-l border-zinc-700 pl-2">
+                                                    {(item.children ?? []).map((child) => (
+                                                        <Link
+                                                            key={child.href}
+                                                            href={child.href}
+                                                            onClick={() => setOpen(false)}
+                                                            className={`block rounded-md px-2 py-1 text-[13px] ${active(child.href) ? 'bg-emerald-700 text-white' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}
+                                                        >
+                                                            {child.label}
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </Fragment>
                                     ))}
                                 </div>
                             )
