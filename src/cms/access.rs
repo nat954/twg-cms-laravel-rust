@@ -24,7 +24,10 @@ pub const CAPABILITIES: &[(&str, &str)] = &[
     ("entries.publish", "Publish entries"),
     ("entries.delete", "Delete their own entries"),
     ("entries.delete_others", "Delete entries written by others"),
-    ("entries.read_private", "Read drafts and private entries through the API"),
+    (
+        "entries.read_private",
+        "Read drafts and private entries through the API",
+    ),
     ("media.view", "Browse the media library"),
     ("media.upload", "Upload media"),
     ("media.delete", "Delete media"),
@@ -95,7 +98,14 @@ pub const DEFAULT_ROLES: &[DefaultRole] = &[
         slug: "contributor",
         name: "Contributor",
         description: "Writes their own entries but cannot publish them.",
-        capabilities: &["admin.access", "entries.view", "entries.create", "entries.edit", "entries.delete", "media.view"],
+        capabilities: &[
+            "admin.access",
+            "entries.view",
+            "entries.create",
+            "entries.edit",
+            "entries.delete",
+            "media.view",
+        ],
     },
     DefaultRole {
         slug: "subscriber",
@@ -193,11 +203,18 @@ impl AccessCache {
             return Ok(None);
         };
 
-        update!(token { last_used_at: laravel::now() }).await?;
+        update!(token {
+            last_used_at: laravel::now()
+        })
+        .await?;
 
         self.tokens.write().expect("tokens lock").insert(
             hash,
-            CachedToken { user: user.clone(), token: token.clone(), cached_at: Instant::now() },
+            CachedToken {
+                user: user.clone(),
+                token: token.clone(),
+                cached_at: Instant::now(),
+            },
         );
 
         Ok(Some((user, token)))
@@ -235,7 +252,10 @@ pub async fn can(user: &User, capability: &str) -> laravel::Result<bool> {
         return Ok(false);
     }
 
-    let granted = laravel::resolve::<AccessCache>().await?.capabilities(&user.role).await?;
+    let granted = laravel::resolve::<AccessCache>()
+        .await?
+        .capabilities(&user.role)
+        .await?;
 
     Ok(granted.contains("*") || granted.contains(capability))
 }

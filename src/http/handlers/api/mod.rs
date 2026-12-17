@@ -10,13 +10,19 @@ pub mod seo;
 pub mod site;
 
 use laravel::auth::Auth;
+use laravel::prelude::*;
 
 use crate::cms::access;
-use crate::models::User;
+use crate::models::{ApiToken, User};
 
-/// Whether this request may see drafts: it asked to, and its user is allowed.
-pub(crate) async fn previewing(auth: &Auth<User>, asked: bool) -> laravel::Result<bool> {
-    if !asked {
+/// Whether this request may see drafts: it asked to, its token allows
+/// previews, and its user may read private entries.
+pub(crate) async fn previewing(auth: &Auth<User>, request: &Request, asked: bool) -> laravel::Result<bool> {
+    if !asked
+        || !request
+            .extension::<ApiToken>()
+            .is_some_and(|token| token.allows("content:preview"))
+    {
         return Ok(false);
     }
 

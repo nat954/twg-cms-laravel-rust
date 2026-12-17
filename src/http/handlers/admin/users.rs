@@ -28,14 +28,24 @@ pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<UserFil
     }
 
     let total = query.clone().count().await?;
-    let users = query.order_by(User::name).order_by(User::id).limit(u64::from(listing.per_page)).offset(listing.offset()).get().await?;
+    let users = query
+        .order_by(User::name)
+        .order_by(User::id)
+        .limit(u64::from(listing.per_page))
+        .offset(listing.offset())
+        .get()
+        .await?;
 
     Ok(Json(json!({ "data": users, "meta": listing.meta(total) })))
 }
 
 pub async fn show(user: User) -> laravel::Result<Json<Value>> {
     let schema = Schema::load().await?;
-    let fields = schema.fields_for(&Location { target: Target::User, user_role: Some(&user.role), ..Location::default() });
+    let fields = schema.fields_for(&Location {
+        target: Target::User,
+        user_role: Some(&user.role),
+        ..Location::default()
+    });
 
     Ok(Json(json!({ "data": user, "field_definitions": fields })))
 }
@@ -94,7 +104,11 @@ pub async fn update(
     }
 
     let schema = Schema::load().await?;
-    let definitions = schema.fields_for(&Location { target: Target::User, user_role: Some(&input.role), ..Location::default() });
+    let definitions = schema.fields_for(&Location {
+        target: Target::User,
+        user_role: Some(&input.role),
+        ..Location::default()
+    });
     let mut errors = FieldErrors::default();
     let fields = Value::Object(fields::sanitize(&definitions, &input.fields, "fields", &mut errors));
     reject_invalid_fields(errors)?;

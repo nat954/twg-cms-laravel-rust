@@ -12,7 +12,11 @@ use crate::cms::location::LocationRules;
 use crate::models::FieldGroup;
 
 pub async fn index() -> laravel::Result<Json<Value>> {
-    let groups = FieldGroup::query().order_by(FieldGroup::menu_order).order_by(FieldGroup::title).get().await?;
+    let groups = FieldGroup::query()
+        .order_by(FieldGroup::menu_order)
+        .order_by(FieldGroup::title)
+        .get()
+        .await?;
 
     Ok(Json(json!({ "data": groups })))
 }
@@ -43,7 +47,10 @@ pub struct FieldGroupInput {
 }
 
 pub async fn store(Valid(input): Valid<FieldGroupInput>) -> laravel::Result<(StatusCode, Json<Value>)> {
-    let key = input.key.clone().unwrap_or_else(|| format!("group_{}", laravel::str::random(13).to_lowercase()));
+    let key = input
+        .key
+        .clone()
+        .unwrap_or_else(|| format!("group_{}", laravel::str::random(13).to_lowercase()));
 
     if FieldGroup::query().filter(FieldGroup::key.eq(&key)).exists().await? {
         invalid!(key => "A field group with this key already exists.");
@@ -154,10 +161,33 @@ pub async fn import(Valid(input): Valid<Import>) -> laravel::Result<Json<Value>>
 
         let stored = match FieldGroup::first_where(FieldGroup::key.eq(&key)).await? {
             Some(mut existing) => {
-                update!(existing { title, description, fields, location, menu_order, position, active, show_in_api }).await?;
+                update!(existing {
+                    title,
+                    description,
+                    fields,
+                    location,
+                    menu_order,
+                    position,
+                    active,
+                    show_in_api
+                })
+                .await?;
                 existing
             }
-            None => create!(FieldGroup { key, title, description, fields, location, menu_order, position, active, show_in_api }).await?,
+            None => {
+                create!(FieldGroup {
+                    key,
+                    title,
+                    description,
+                    fields,
+                    location,
+                    menu_order,
+                    position,
+                    active,
+                    show_in_api
+                })
+                .await?
+            }
         };
 
         imported.push(json!({ "id": stored.id, "key": stored.key, "title": stored.title }));
@@ -224,7 +254,10 @@ fn complete(fields: &mut [FieldDefinition], path: &str, errors: &mut InvalidInpu
         if needs_name && field.name.is_empty() {
             errors.add(format!("{path}.name"), "Give the field a name or a label.");
         } else if needs_name && !names.insert(field.name.clone()) {
-            errors.add(format!("{path}.name"), format!("Another field here is already named `{}`.", field.name));
+            errors.add(
+                format!("{path}.name"),
+                format!("Another field here is already named `{}`.", field.name),
+            );
         }
 
         complete(&mut field.sub_fields, &format!("{path}.sub_fields"), errors);
@@ -237,7 +270,11 @@ fn complete(fields: &mut [FieldDefinition], path: &str, errors: &mut InvalidInpu
                 layout.name = layout.label.ascii().slug_with("_");
             }
 
-            complete(&mut layout.sub_fields, &format!("{path}.layouts.{layout_index}.sub_fields"), errors);
+            complete(
+                &mut layout.sub_fields,
+                &format!("{path}.layouts.{layout_index}.sub_fields"),
+                errors,
+            );
         }
     }
 }

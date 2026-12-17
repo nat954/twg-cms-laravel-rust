@@ -27,7 +27,9 @@ pub async fn sitemap() -> laravel::Result<Response> {
         .get()
         .await?;
 
-    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
+    );
 
     for entry in &entries {
         let Some(post_type) = presenter.post_types.get(&entry.post_type) else {

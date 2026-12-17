@@ -22,7 +22,10 @@ pub struct EntryFilters {
     parent: Option<u64>,
 }
 
-pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<EntryFilters>) -> laravel::Result<Json<Value>> {
+pub async fn index(
+    Query(listing): Query<Listing>,
+    Query(filters): Query<EntryFilters>,
+) -> laravel::Result<Json<Value>> {
     let mut query = Entry::query();
 
     if let Some(post_type) = &filters.post_type {
@@ -84,9 +87,16 @@ pub async fn show(entry: Entry) -> laravel::Result<Json<Value>> {
         .map(|group| json!({ "key": group.key, "title": group.title, "position": group.position, "fields": presenter.schema.resolve(&group.fields) }))
         .collect();
 
-    let analysis = seo::analyze(&entry.title, &entry.slug, entry.content.as_deref().unwrap_or_default(), &EntrySeo::of(&entry));
+    let analysis = seo::analyze(
+        &entry.title,
+        &entry.slug,
+        entry.content.as_deref().unwrap_or_default(),
+        &EntrySeo::of(&entry),
+    );
 
-    Ok(Json(json!({ "data": entry, "field_groups": groups, "seo_analysis": analysis })))
+    Ok(Json(
+        json!({ "data": entry, "field_groups": groups, "seo_analysis": analysis }),
+    ))
 }
 
 /// The field groups a new entry of a type and template would get.
@@ -143,11 +153,22 @@ pub struct NewEntry {
     published_at: Option<Timestamp>,
 }
 
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<NewEntry>) -> laravel::Result<(StatusCode, Json<Value>)> {
-    let post_type = PostType::first_where(PostType::slug.eq(&input.post_type)).await?.or_abort(404)?;
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<NewEntry>,
+) -> laravel::Result<(StatusCode, Json<Value>)> {
+    let post_type = PostType::first_where(PostType::slug.eq(&input.post_type))
+        .await?
+        .or_abort(404)?;
     let parent = parent_for(&post_type, input.parent_id, None).await?;
     let status = permitted_status(&user, input.status.unwrap_or(EntryStatus::Draft)).await?;
-    let (slug, path) = unique_slug(&post_type, input.slug.as_deref().unwrap_or(&input.title), parent.as_ref(), None).await?;
+    let (slug, path) = unique_slug(
+        &post_type,
+        input.slug.as_deref().unwrap_or(&input.title),
+        parent.as_ref(),
+        None,
+    )
+    .await?;
 
     let schema = Schema::load().await?;
     let location = Location {
@@ -158,10 +179,17 @@ pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid
         ..Location::default()
     };
     let mut errors = FieldErrors::default();
-    let fields = Value::Object(fields::sanitize(&schema.fields_for(&location), &input.fields, "fields", &mut errors));
+    let fields = Value::Object(fields::sanitize(
+        &schema.fields_for(&location),
+        &input.fields,
+        "fields",
+        &mut errors,
+    ));
     reject_invalid_fields(errors)?;
 
-    let published_at = input.published_at.or_else(|| (status == EntryStatus::Published).then(|| laravel::now().timestamp()));
+    let published_at = input
+        .published_at
+        .or_else(|| (status == EntryStatus::Published).then(|| laravel::now().timestamp()));
 
     let entry = create!(Entry {
         post_type: &post_type.slug,
@@ -228,7 +256,11 @@ pub async fn update(
     let (slug, path) = unique_slug(&post_type, &wanted_slug, parent.as_ref(), Some(entry.id)).await?;
 
     let current = entry.clone();
-    let mut update = entry.update().slug(slug).path(path).parent_id(parent.map(|parent| parent.id));
+    let mut update = entry
+        .update()
+        .slug(slug)
+        .path(path)
+        .parent_id(parent.map(|parent| parent.id));
 
     if let Sometimes::Present(title) = &input.title {
         update = update.title(title);
@@ -265,14 +297,25 @@ pub async fn update(
     {
         let status = permitted_status(&user, status).await?;
 
-        if status == EntryStatus::Published && current.published_at.is_none() && !matches!(input.published_at, Sometimes::Present(Some(_))) {
+        if status == EntryStatus::Published
+            && current.published_at.is_none()
+            && !matches!(input.published_at, Sometimes::Present(Some(_)))
+        {
             update = update.published_at(laravel::now());
         }
         update = update.status(status);
     }
     if let Sometimes::Present(values) = &input.fields {
-        let template = input.template.present().cloned().unwrap_or_else(|| current.template.clone());
-        let location = Location { template: template.as_deref(), parent_id, ..entry_location(&current, &presenter.general) };
+        let template = input
+            .template
+            .present()
+            .cloned()
+            .unwrap_or_else(|| current.template.clone());
+        let location = Location {
+            template: template.as_deref(),
+            parent_id,
+            ..entry_location(&current, &presenter.general)
+        };
         let mut errors = FieldErrors::default();
         let fields = fields::sanitize(&presenter.schema.fields_for(&location), values, "fields", &mut errors);
         reject_invalid_fields(errors)?;
@@ -347,12 +390,18 @@ async fn permitted_status(user: &User, wanted: EntryStatus) -> laravel::Result<E
     Ok(wanted)
 }
 
-async fn parent_for(post_type: &PostType, parent_id: Option<u64>, entry: Option<&Entry>) -> laravel::Result<Option<Entry>> {
+async fn parent_for(
+    post_type: &PostType,
+    parent_id: Option<u64>,
+    entry: Option<&Entry>,
+) -> laravel::Result<Option<Entry>> {
     let Some(parent_id) = parent_id.filter(|_| post_type.hierarchical) else {
         return Ok(None);
     };
 
-    let parent = Entry::find(parent_id).await?.filter(|parent| parent.post_type == post_type.slug);
+    let parent = Entry::find(parent_id)
+        .await?
+        .filter(|parent| parent.post_type == post_type.slug);
 
     let Some(parent) = parent else {
         invalid!(parent_id => "The parent must be an entry of the same type.");

@@ -1,5 +1,5 @@
-use laravel::http::{NoContent, UploadedFile};
 use laravel::http::middleware::LimitUploads;
+use laravel::http::{NoContent, UploadedFile};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage;
@@ -32,18 +32,27 @@ pub struct MediaFilters {
     kind: Option<String>,
 }
 
-pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<MediaFilters>) -> laravel::Result<Json<Value>> {
+pub async fn index(
+    Query(listing): Query<Listing>,
+    Query(filters): Query<MediaFilters>,
+) -> laravel::Result<Json<Value>> {
     let mut query = Media::query();
 
     if let Some(search) = &listing.search {
-        query = query.filter(Media::filename.contains(search) | Media::title.contains(search) | Media::alt.contains(search));
+        query = query
+            .filter(Media::filename.contains(search) | Media::title.contains(search) | Media::alt.contains(search));
     }
     if let Some(kind) = &filters.kind {
         query = query.filter(Media::mime_type.starts_with(kind));
     }
 
     let total = query.clone().count().await?;
-    let media = query.order_by(Media::id.desc()).limit(u64::from(listing.per_page)).offset(listing.offset()).get().await?;
+    let media = query
+        .order_by(Media::id.desc())
+        .limit(u64::from(listing.per_page))
+        .offset(listing.offset())
+        .get()
+        .await?;
 
     let mut rows = Vec::with_capacity(media.len());
     for item in &media {
@@ -64,15 +73,25 @@ pub struct Upload {
     title: Option<String>,
 }
 
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(upload): Valid<Upload>) -> laravel::Result<(StatusCode, Json<Value>)> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(upload): Valid<Upload>,
+) -> laravel::Result<(StatusCode, Json<Value>)> {
     // The type comes from the file's contents, never from the name the browser sent...
-    let Some(mime_type) = upload.file.content_type().filter(|mime| ALLOWED_TYPES.contains(mime)).map(str::to_owned) else {
+    let Some(mime_type) = upload
+        .file
+        .content_type()
+        .filter(|mime| ALLOWED_TYPES.contains(mime))
+        .map(str::to_owned)
+    else {
         invalid!(file => "This type of file cannot be uploaded.");
     };
 
     let filename = display_name(upload.file.client_name());
     let size = i64::try_from(upload.file.size()).unwrap_or(i64::MAX);
-    let dimensions = imagesize::size(upload.file.path()).ok().filter(|_| mime_type.starts_with("image/"));
+    let dimensions = imagesize::size(upload.file.path())
+        .ok()
+        .filter(|_| mime_type.starts_with("image/"));
 
     let now = laravel::now();
     let directory = format!("media/{}/{:02}", now.year(), now.month());
@@ -127,7 +146,15 @@ pub async fn destroy(media: Media) -> laravel::Result<NoContent> {
 /// The uploaded name, kept only as a label: no directories, no control characters.
 fn display_name(client_name: &str) -> String {
     let name = client_name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let name: String = name.chars().filter(|character| !character.is_control()).take(200).collect();
+    let name: String = name
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(200)
+        .collect();
 
-    if name.trim().is_empty() { "file".to_owned() } else { name.trim().to_owned() }
+    if name.trim().is_empty() {
+        "file".to_owned()
+    } else {
+        name.trim().to_owned()
+    }
 }

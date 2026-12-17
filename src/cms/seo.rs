@@ -112,7 +112,10 @@ impl EntrySeo {
     /// Drops blank values and unknown robots directives before storing.
     pub fn cleaned(mut self) -> Self {
         fn clean(value: &mut Option<String>) {
-            *value = value.take().map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
+            *value = value
+                .take()
+                .map(|text| text.trim().to_owned())
+                .filter(|text| !text.is_empty());
         }
 
         clean(&mut self.title);
@@ -126,9 +129,13 @@ impl EntrySeo {
         clean(&mut self.schema_type);
         clean(&mut self.breadcrumb_title);
 
-        self.robots.retain(|directive| ROBOTS_DIRECTIVES.contains(&directive.as_str()));
+        self.robots
+            .retain(|directive| ROBOTS_DIRECTIVES.contains(&directive.as_str()));
         self.robots.dedup();
-        self.schema = self.schema.take().filter(|schema| schema.is_object() || schema.is_array());
+        self.schema = self
+            .schema
+            .take()
+            .filter(|schema| schema.is_object() || schema.is_array());
 
         self
     }
@@ -170,17 +177,39 @@ pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) 
     let description = match (&seo.description, is_front_page) {
         (Some(description), _) => render(description),
         (None, true) if !general.tagline.is_empty() => render(&settings.homepage_description),
-        _ => render(type_seo.description_template.as_deref().unwrap_or(&settings.description_template)),
+        _ => render(
+            type_seo
+                .description_template
+                .as_deref()
+                .unwrap_or(&settings.description_template),
+        ),
     };
 
     let path = presenter.public_path(entry);
     let url = absolute_url(&path);
-    let canonical = seo.canonical.clone().map(|canonical| absolute_url(&canonical)).unwrap_or_else(|| url.clone());
+    let canonical = seo
+        .canonical
+        .clone()
+        .map(|canonical| absolute_url(&canonical))
+        .unwrap_or_else(|| url.clone());
 
-    let noindex = settings.noindex_site || type_seo.noindex || seo.robots.iter().any(|directive| directive == "noindex");
+    let noindex =
+        settings.noindex_site || type_seo.noindex || seo.robots.iter().any(|directive| directive == "noindex");
     let mut robots = vec![if noindex { "noindex" } else { "index" }.to_owned()];
-    robots.push(if seo.robots.iter().any(|directive| directive == "nofollow") { "nofollow" } else { "follow" }.to_owned());
-    robots.extend(seo.robots.iter().filter(|directive| !matches!(directive.as_str(), "noindex" | "nofollow")).cloned());
+    robots.push(
+        if seo.robots.iter().any(|directive| directive == "nofollow") {
+            "nofollow"
+        } else {
+            "follow"
+        }
+        .to_owned(),
+    );
+    robots.extend(
+        seo.robots
+            .iter()
+            .filter(|directive| !matches!(directive.as_str(), "noindex" | "nofollow"))
+            .cloned(),
+    );
     if !noindex {
         robots.extend(["max-snippet:-1", "max-image-preview:large", "max-video-preview:-1"].map(str::to_owned));
     }
@@ -201,7 +230,12 @@ pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) 
 
     let breadcrumbs = breadcrumbs(entry, presenter, settings, &seo).await?;
     let schema_type = seo.schema_type.clone().or(type_seo.schema_type).unwrap_or_else(|| {
-        if entry.post_type == "page" { "WebPage" } else { "Article" }.to_owned()
+        if entry.post_type == "page" {
+            "WebPage"
+        } else {
+            "Article"
+        }
+        .to_owned()
     });
 
     let og_title = seo.og_title.clone().unwrap_or_else(|| title.clone());
@@ -258,7 +292,10 @@ async fn breadcrumbs(
 ) -> laravel::Result<Vec<Value>> {
     let crumb = |title: &str, path: &str| json!({ "title": title, "path": path, "url": absolute_url(path) });
 
-    let mut trail = vec![crumb(seo.breadcrumb_title.as_deref().unwrap_or(&entry.title), &presenter.public_path(entry))];
+    let mut trail = vec![crumb(
+        seo.breadcrumb_title.as_deref().unwrap_or(&entry.title),
+        &presenter.public_path(entry),
+    )];
 
     let mut parent_id = entry.parent_id;
     let mut depth = 0;
@@ -270,7 +307,9 @@ async fn breadcrumbs(
             break;
         };
 
-        let title = EntrySeo::of(&parent).breadcrumb_title.unwrap_or_else(|| parent.title.clone());
+        let title = EntrySeo::of(&parent)
+            .breadcrumb_title
+            .unwrap_or_else(|| parent.title.clone());
         trail.push(crumb(&title, &presenter.public_path(&parent)));
 
         parent_id = parent.parent_id;
@@ -313,9 +352,17 @@ struct SchemaInput<'a> {
 fn schema_graph(input: SchemaInput<'_>) -> Value {
     let site = frontend_url();
     let graph_owner = &input.settings.knowledge_graph;
-    let publisher_kind = if graph_owner.kind == "Person" { "Person" } else { "Organization" };
+    let publisher_kind = if graph_owner.kind == "Person" {
+        "Person"
+    } else {
+        "Organization"
+    };
     let publisher_id = format!("{site}/#{}", publisher_kind.to_lowercase());
-    let publisher_name = if graph_owner.name.is_empty() { input.site_name } else { &graph_owner.name };
+    let publisher_name = if graph_owner.name.is_empty() {
+        input.site_name
+    } else {
+        &graph_owner.name
+    };
 
     let mut graph = vec![
         json!({
@@ -391,7 +438,10 @@ pub fn in_sitemap(entry: &Entry, post_type: &PostType, settings: &SeoSettings) -
         && post_type.is_public
         && !settings.noindex_site
         && !type_seo.is_some_and(|seo| seo.noindex || seo.exclude_from_sitemap)
-        && !EntrySeo::of(entry).robots.iter().any(|directive| directive == "noindex")
+        && !EntrySeo::of(entry)
+            .robots
+            .iter()
+            .any(|directive| directive == "noindex")
 }
 
 pub fn robots_txt(settings: &SeoSettings, sitemap_url: &str) -> String {
@@ -411,7 +461,11 @@ pub fn robots_txt(settings: &SeoSettings, sitemap_url: &str) -> String {
 }
 
 pub fn xml_escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 /// Scores how well an entry is optimized for its focus keyword.
@@ -424,46 +478,120 @@ pub fn analyze(title: &str, slug: &str, content: &str, seo: &EntrySeo) -> Value 
     let words = text.split_whitespace().count();
     let lowered_content = content.to_lowercase();
 
-    let occurrences = if keyword.is_empty() { 0 } else { lowered.matches(&keyword).count() };
+    let occurrences = if keyword.is_empty() {
+        0
+    } else {
+        lowered.matches(&keyword).count()
+    };
     let keyword_words = keyword.split_whitespace().count().max(1);
-    let density = if words == 0 { 0.0 } else { (occurrences * keyword_words) as f64 / words as f64 * 100.0 };
+    let density = if words == 0 {
+        0.0
+    } else {
+        (occurrences * keyword_words) as f64 / words as f64 * 100.0
+    };
     let intro: String = lowered.chars().take((lowered.chars().count() / 10).max(300)).collect();
     let has_keyword = !keyword.is_empty();
     let slug_keyword = keyword.replace(' ', "-");
 
     let links: Vec<&str> = lowered_content.split("href=").skip(1).collect();
-    let external = links.iter().filter(|link| link.trim_start_matches(['"', '\'']).starts_with("http")).count();
+    let external = links
+        .iter()
+        .filter(|link| link.trim_start_matches(['"', '\'']).starts_with("http"))
+        .count();
     let internal = links.len() - external;
 
     let headings_have_keyword = has_keyword
         && ["<h2", "<h3", "<h4"].iter().any(|tag| {
-            lowered_content.split(tag).skip(1).any(|rest| rest.split("</h").next().is_some_and(|heading| heading.contains(&keyword)))
+            lowered_content.split(tag).skip(1).any(|rest| {
+                rest.split("</h")
+                    .next()
+                    .is_some_and(|heading| heading.contains(&keyword))
+            })
         });
     let images = lowered_content.matches("<img").count();
     let alts_have_keyword = has_keyword
-        && lowered_content.split("alt=").skip(1).any(|rest| rest.chars().take(keyword.len() + 80).collect::<String>().contains(&keyword));
+        && lowered_content.split("alt=").skip(1).any(|rest| {
+            rest.chars()
+                .take(keyword.len() + 80)
+                .collect::<String>()
+                .contains(&keyword)
+        });
 
     let title_length = seo_title.chars().count();
     let description_length = description.chars().count();
 
     let checks = [
         ("focus_keyword", 10, has_keyword, "Set a focus keyword."),
-        ("keyword_in_title", 15, has_keyword && seo_title.to_lowercase().contains(&keyword), "Use the focus keyword in the SEO title."),
+        (
+            "keyword_in_title",
+            15,
+            has_keyword && seo_title.to_lowercase().contains(&keyword),
+            "Use the focus keyword in the SEO title.",
+        ),
         (
             "keyword_at_title_start",
             5,
-            has_keyword && seo_title.to_lowercase().find(&keyword).is_some_and(|at| at <= seo_title.len() / 2),
+            has_keyword
+                && seo_title
+                    .to_lowercase()
+                    .find(&keyword)
+                    .is_some_and(|at| at <= seo_title.len() / 2),
             "Put the focus keyword near the beginning of the SEO title.",
         ),
-        ("keyword_in_description", 10, has_keyword && description.to_lowercase().contains(&keyword), "Use the focus keyword in the meta description."),
-        ("keyword_in_url", 10, has_keyword && slug.to_lowercase().contains(&slug_keyword), "Use the focus keyword in the URL."),
-        ("keyword_in_intro", 10, has_keyword && intro.contains(&keyword), "Use the focus keyword at the beginning of the content."),
-        ("keyword_in_content", 5, occurrences > 0, "Use the focus keyword in the content."),
-        ("keyword_density", 5, (0.5..=2.5).contains(&density), "Keep keyword density between 0.5% and 2.5%."),
-        ("keyword_in_subheading", 5, headings_have_keyword, "Use the focus keyword in a subheading (H2, H3, or H4)."),
-        ("keyword_in_image_alt", 3, images == 0 || alts_have_keyword, "Add an image whose alt text contains the focus keyword."),
-        ("title_length", 5, (15..=60).contains(&title_length), "Keep the SEO title between 15 and 60 characters."),
-        ("description_length", 5, (80..=160).contains(&description_length), "Keep the meta description between 80 and 160 characters."),
+        (
+            "keyword_in_description",
+            10,
+            has_keyword && description.to_lowercase().contains(&keyword),
+            "Use the focus keyword in the meta description.",
+        ),
+        (
+            "keyword_in_url",
+            10,
+            has_keyword && slug.to_lowercase().contains(&slug_keyword),
+            "Use the focus keyword in the URL.",
+        ),
+        (
+            "keyword_in_intro",
+            10,
+            has_keyword && intro.contains(&keyword),
+            "Use the focus keyword at the beginning of the content.",
+        ),
+        (
+            "keyword_in_content",
+            5,
+            occurrences > 0,
+            "Use the focus keyword in the content.",
+        ),
+        (
+            "keyword_density",
+            5,
+            (0.5..=2.5).contains(&density),
+            "Keep keyword density between 0.5% and 2.5%.",
+        ),
+        (
+            "keyword_in_subheading",
+            5,
+            headings_have_keyword,
+            "Use the focus keyword in a subheading (H2, H3, or H4).",
+        ),
+        (
+            "keyword_in_image_alt",
+            3,
+            images == 0 || alts_have_keyword,
+            "Add an image whose alt text contains the focus keyword.",
+        ),
+        (
+            "title_length",
+            5,
+            (15..=60).contains(&title_length),
+            "Keep the SEO title between 15 and 60 characters.",
+        ),
+        (
+            "description_length",
+            5,
+            (80..=160).contains(&description_length),
+            "Keep the meta description between 80 and 160 characters.",
+        ),
         ("content_length", 7, words >= 600, "Write at least 600 words."),
         ("internal_links", 3, internal > 0, "Link to other pages on your site."),
         ("external_links", 2, external > 0, "Link to an external resource."),
@@ -501,7 +629,11 @@ pub fn strip_html(html: &str) -> String {
         }
     }
 
-    text.replace("&nbsp;", " ").replace("&amp;", "&").split_whitespace().collect::<Vec<_>>().join(" ")
+    text.replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn truncate(text: &str, limit: usize) -> String {

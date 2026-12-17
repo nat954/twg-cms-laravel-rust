@@ -15,18 +15,30 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
         let seo: SeoSettings = Setting::read(SeoSettings::KEY).await?;
 
         let mut menus = serde_json::Map::new();
-        for menu in Menu::query().filter(Menu::location.is_not_null()).order_by(Menu::id).get().await? {
+        for menu in Menu::query()
+            .filter(Menu::location.is_not_null())
+            .order_by(Menu::id)
+            .get()
+            .await?
+        {
             if let Some(location) = menu.location.clone() {
                 menus.insert(location, presenter.menu(&menu).await?);
             }
         }
 
         let front_page = match presenter.general.front_page_id {
-            Some(id) => Entry::find(id).await?.filter(Entry::is_live).map(|entry| presenter.entry_summary(&entry)),
+            Some(id) => Entry::find(id)
+                .await?
+                .filter(Entry::is_live)
+                .map(|entry| presenter.entry_summary(&entry)),
             None => None,
         };
 
-        let mut post_types: Vec<_> = presenter.post_types.values().filter(|post_type| post_type.is_public).collect();
+        let mut post_types: Vec<_> = presenter
+            .post_types
+            .values()
+            .filter(|post_type| post_type.is_public)
+            .collect();
         post_types.sort_by_key(|post_type| (post_type.menu_position, post_type.id));
 
         Ok(json!({

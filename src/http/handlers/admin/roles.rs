@@ -60,7 +60,12 @@ pub async fn update(mut role: Role, Valid(input): Valid<EditRole>) -> laravel::R
         invalid!(capabilities => "Administrators always keep every capability.");
     }
 
-    update!(role { name: &input.name, description: input.description.clone(), capabilities }).await?;
+    update!(role {
+        name: &input.name,
+        description: input.description.clone(),
+        capabilities
+    })
+    .await?;
 
     laravel::resolve::<AccessCache>().await?.forget_roles();
 
@@ -73,7 +78,10 @@ pub async fn destroy(role: Role) -> laravel::Result<NoContent> {
     }
 
     if User::query().filter(User::role.eq(&role.slug)).exists().await? {
-        return Err(laravel::abort_with(422, "Move this role's users to another role first."));
+        return Err(laravel::abort_with(
+            422,
+            "Move this role's users to another role first.",
+        ));
     }
 
     role.delete().await?;

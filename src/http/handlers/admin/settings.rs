@@ -31,7 +31,11 @@ pub async fn update(Valid(input): Valid<GeneralInput>) -> laravel::Result<Json<V
     {
         invalid!("settings.front_page_id" => "The front page must be an existing entry.");
     }
-    if !Role::query().filter(Role::slug.eq(&general.default_role)).exists().await? {
+    if !Role::query()
+        .filter(Role::slug.eq(&general.default_role))
+        .exists()
+        .await?
+    {
         invalid!("settings.default_role" => "The default role must be an existing role.");
     }
 

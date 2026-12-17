@@ -40,7 +40,10 @@ impl ContentCache {
     }
 
     pub fn put(&self, key: String, body: Vec<u8>) -> Arc<CachedBody> {
-        let cached = Arc::new(CachedBody { etag: etag_of(&body), body: Bytes::from(body) });
+        let cached = Arc::new(CachedBody {
+            etag: etag_of(&body),
+            body: Bytes::from(body),
+        });
 
         self.bodies.write().expect("cache lock").insert(key, cached.clone());
 
@@ -83,7 +86,10 @@ pub async fn respond(
         None => (cache.put(key, serde_json::to_vec(&build.await?)?), "miss"),
     };
 
-    if request.header("if-none-match").is_some_and(|sent| sent.split(',').any(|tag| tag.trim() == cached.etag)) {
+    if request
+        .header("if-none-match")
+        .is_some_and(|sent| sent.split(',').any(|tag| tag.trim() == cached.etag))
+    {
         return Ok(StatusCode::NOT_MODIFIED
             .with_header("etag", &cached.etag)
             .with_header("cache-control", "no-cache")

@@ -2,7 +2,7 @@ use laravel::db::Json;
 use laravel::model::model;
 use laravel::time::Timestamp;
 
-#[model]
+#[model(route_key = "slug")]
 pub struct Role {
     pub id: u64,
     pub slug: String,

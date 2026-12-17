@@ -55,18 +55,28 @@ pub enum Target {
 
 impl Location<'_> {
     pub fn matches(&self, rules: &LocationRules) -> bool {
-        rules.iter().any(|group| !group.is_empty() && group.iter().all(|rule| self.satisfies(rule)))
+        rules
+            .iter()
+            .any(|group| !group.is_empty() && group.iter().all(|rule| self.satisfies(rule)))
     }
 
     fn satisfies(&self, rule: &LocationRule) -> bool {
         let value = rule.value.as_str();
         let id = |candidate: Option<u64>| candidate.is_some_and(|id| id.to_string() == value);
-        let menu = || value == "all" || self.menu == Some(value) || self.menu_location.is_some_and(|location| value == format!("location/{location}"));
+        let menu = || {
+            value == "all"
+                || self.menu == Some(value)
+                || self
+                    .menu_location
+                    .is_some_and(|location| value == format!("location/{location}"))
+        };
 
         let matched = match (rule.param.as_str(), self.target) {
             ("post_type", Target::Entry) => value == "all" || self.post_type == Some(value),
             ("page_template" | "post_template", Target::Entry) => match value {
-                "default" => self.template.is_none_or(|template| template.is_empty() || template == "default"),
+                "default" => self
+                    .template
+                    .is_none_or(|template| template.is_empty() || template == "default"),
                 template => self.template == Some(template),
             },
             ("page" | "post", Target::Entry) => id(self.entry_id),

@@ -39,8 +39,14 @@ pub async fn content_key_for(user: &crate::models::User) -> laravel::Result<Stri
     issue(user, crate::models::TokenKind::Key, &["content:read"]).await
 }
 
-async fn issue(user: &crate::models::User, kind: crate::models::TokenKind, abilities: &[&str]) -> laravel::Result<String> {
+async fn issue(
+    user: &crate::models::User,
+    kind: crate::models::TokenKind,
+    abilities: &[&str],
+) -> laravel::Result<String> {
     let abilities = abilities.iter().map(|ability| (*ability).to_owned()).collect();
 
-    Ok(crate::cms::access::issue_token(user, "test", kind, abilities, None).await?.plain)
+    Ok(crate::cms::access::issue_token(user, "test", kind, abilities, None)
+        .await?
+        .plain)
 }

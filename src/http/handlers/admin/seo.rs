@@ -62,7 +62,12 @@ pub async fn redirects(Query(listing): Query<Listing>) -> laravel::Result<Json<V
     }
 
     let total = query.clone().count().await?;
-    let redirects = query.order_by(UrlRedirect::id.desc()).limit(u64::from(listing.per_page)).offset(listing.offset()).get().await?;
+    let redirects = query
+        .order_by(UrlRedirect::id.desc())
+        .limit(u64::from(listing.per_page))
+        .offset(listing.offset())
+        .get()
+        .await?;
 
     Ok(Json(json!({ "data": redirects, "meta": listing.meta(total) })))
 }
@@ -83,7 +88,10 @@ pub struct RedirectInput {
 impl RedirectInput {
     /// Plain sources are stored as normalized paths. Patterns must compile.
     fn source(&self) -> laravel::Result<String> {
-        if self.status_code.is_some_and(|code| ![301, 302, 307, 308, 410, 451].contains(&code)) {
+        if self
+            .status_code
+            .is_some_and(|code| ![301, 302, 307, 308, 410, 451].contains(&code))
+        {
             invalid!(status_code => "Choose 301, 302, 307, 308, 410, or 451.");
         }
 
@@ -102,7 +110,11 @@ impl RedirectInput {
 pub async fn store_redirect(Valid(input): Valid<RedirectInput>) -> laravel::Result<Created<UrlRedirect>> {
     let source = input.source()?;
 
-    if UrlRedirect::query().filter(UrlRedirect::source.eq(&source)).exists().await? {
+    if UrlRedirect::query()
+        .filter(UrlRedirect::source.eq(&source))
+        .exists()
+        .await?
+    {
         invalid!(source => "A redirect from this source already exists.");
     }
 
@@ -120,11 +132,19 @@ pub async fn store_redirect(Valid(input): Valid<RedirectInput>) -> laravel::Resu
     Ok(Created(redirect))
 }
 
-pub async fn update_redirect(Params(id): Params<u64>, Valid(input): Valid<RedirectInput>) -> laravel::Result<Json<Value>> {
+pub async fn update_redirect(
+    Params(id): Params<u64>,
+    Valid(input): Valid<RedirectInput>,
+) -> laravel::Result<Json<Value>> {
     let mut redirect = UrlRedirect::find_or_fail(id).await?;
     let source = input.source()?;
 
-    if UrlRedirect::query().filter(UrlRedirect::source.eq(&source)).filter(UrlRedirect::id.ne(id)).exists().await? {
+    if UrlRedirect::query()
+        .filter(UrlRedirect::source.eq(&source))
+        .filter(UrlRedirect::id.ne(id))
+        .exists()
+        .await?
+    {
         invalid!(source => "A redirect from this source already exists.");
     }
 

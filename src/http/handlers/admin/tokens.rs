@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::cms::access::{self, AccessCache};
 use crate::models::{ApiToken, TokenKind, User};
 
-const ABILITIES: &[&str] = &["content:read", "admin", "*"];
+const ABILITIES: &[&str] = &["content:read", "content:preview", "admin", "*"];
 
 #[laravel::query]
 pub struct TokenFilters {
@@ -16,7 +16,10 @@ pub struct TokenFilters {
     all: bool,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>, Query(filters): Query<TokenFilters>) -> laravel::Result<Json<Value>> {
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Query(filters): Query<TokenFilters>,
+) -> laravel::Result<Json<Value>> {
     let mut query = ApiToken::query();
 
     if !(filters.all && access::can(&user, "tokens.manage").await?) {
@@ -41,15 +44,28 @@ pub struct NewToken {
 
 /// Creates an API key that acts as the signed-in user, limited to its
 /// abilities. The key's plain text is in this response and nowhere else.
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<NewToken>) -> laravel::Result<(StatusCode, Json<Value>)> {
-    if input.abilities.is_empty() || input.abilities.iter().any(|ability| !ABILITIES.contains(&ability.as_str())) {
-        invalid!(abilities => "Choose at least one of: content:read, admin, *.");
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<NewToken>,
+) -> laravel::Result<(StatusCode, Json<Value>)> {
+    if input.abilities.is_empty()
+        || input
+            .abilities
+            .iter()
+            .any(|ability| !ABILITIES.contains(&ability.as_str()))
+    {
+        invalid!(abilities => "Choose at least one of: content:read, content:preview, admin, *.");
     }
 
-    let expires_at: Option<Timestamp> = input.expires_in_days.map(|days| (laravel::now() + days.days()).timestamp());
+    let expires_at: Option<Timestamp> = input
+        .expires_in_days
+        .map(|days| (laravel::now() + days.days()).timestamp());
     let issued = access::issue_token(&user, &input.name, TokenKind::Key, input.abilities.clone(), expires_at).await?;
 
-    Ok((StatusCode::CREATED, Json(json!({ "data": issued.token, "token": issued.plain }))))
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "data": issued.token, "token": issued.plain })),
+    ))
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<NoContent> {

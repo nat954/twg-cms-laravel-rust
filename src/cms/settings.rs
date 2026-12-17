@@ -32,8 +32,14 @@ impl Default for General {
             registration_enabled: false,
             default_role: "subscriber".to_owned(),
             menu_locations: vec![
-                MenuLocation { slug: "primary".to_owned(), name: "Primary navigation".to_owned() },
-                MenuLocation { slug: "footer".to_owned(), name: "Footer".to_owned() },
+                MenuLocation {
+                    slug: "primary".to_owned(),
+                    name: "Primary navigation".to_owned(),
+                },
+                MenuLocation {
+                    slug: "footer".to_owned(),
+                    name: "Footer".to_owned(),
+                },
             ],
         }
     }
@@ -50,7 +56,11 @@ impl General {
 /// The public address of the site's frontend, without a trailing slash.
 pub fn frontend_url() -> String {
     let config = laravel::config();
-    let url = config.section::<Cms>().frontend_url.clone().unwrap_or_else(|| config.app.url.clone());
+    let url = config
+        .section::<Cms>()
+        .frontend_url
+        .clone()
+        .unwrap_or_else(|| config.app.url.clone());
 
     url.trim_end_matches('/').to_owned()
 }

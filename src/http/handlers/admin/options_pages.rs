@@ -11,7 +11,11 @@ use crate::cms::location::{Location, Target};
 use crate::models::{OptionsPage, User};
 
 pub async fn index() -> laravel::Result<Json<Value>> {
-    let pages = OptionsPage::query().order_by(OptionsPage::menu_position).order_by(OptionsPage::id).get().await?;
+    let pages = OptionsPage::query()
+        .order_by(OptionsPage::menu_position)
+        .order_by(OptionsPage::id)
+        .get()
+        .await?;
 
     Ok(Json(json!({ "data": pages })))
 }
@@ -40,7 +44,12 @@ pub struct NewOptionsPage {
 pub async fn store(Valid(input): Valid<NewOptionsPage>) -> laravel::Result<Created<OptionsPage>> {
     let capability = capability(input.capability.as_deref())?;
 
-    let page = create!(OptionsPage { capability, show_in_api: input.show_in_api.unwrap_or(true), ..&input }).await?;
+    let page = create!(OptionsPage {
+        capability,
+        show_in_api: input.show_in_api.unwrap_or(true),
+        ..&input
+    })
+    .await?;
 
     content::changed("options_page", "created", page.id, None).await?;
 
@@ -66,10 +75,18 @@ pub struct EditOptionsPage {
     show_in_api: Option<bool>,
 }
 
-pub async fn update(mut options_page: OptionsPage, Valid(input): Valid<EditOptionsPage>) -> laravel::Result<Json<Value>> {
+pub async fn update(
+    mut options_page: OptionsPage,
+    Valid(input): Valid<EditOptionsPage>,
+) -> laravel::Result<Json<Value>> {
     let capability = capability(input.capability.as_deref())?;
 
-    update!(options_page { capability, show_in_api: input.show_in_api.unwrap_or(true), ..&input }).await?;
+    update!(options_page {
+        capability,
+        show_in_api: input.show_in_api.unwrap_or(true),
+        ..&input
+    })
+    .await?;
 
     content::changed("options_page", "updated", options_page.id, None).await?;
 
@@ -87,18 +104,27 @@ pub async fn destroy(options_page: OptionsPage) -> laravel::Result<NoContent> {
 }
 
 /// A page's stored values with the fields its editor should show.
-pub async fn values(Authenticated(user): Authenticated<User>, options_page: OptionsPage) -> laravel::Result<Json<Value>> {
+pub async fn values(
+    Authenticated(user): Authenticated<User>,
+    options_page: OptionsPage,
+) -> laravel::Result<Json<Value>> {
     access::authorize(&user, &options_page.capability).await?;
 
     let schema = Schema::load().await?;
-    let location = Location { target: Target::OptionsPage, options_page: Some(&options_page.slug), ..Location::default() };
+    let location = Location {
+        target: Target::OptionsPage,
+        options_page: Some(&options_page.slug),
+        ..Location::default()
+    };
     let groups: Vec<Value> = schema
         .groups_for(&location)
         .into_iter()
         .map(|group| json!({ "key": group.key, "title": group.title, "fields": schema.resolve(&group.fields) }))
         .collect();
 
-    Ok(Json(json!({ "data": options_page.fields, "page": options_page, "field_groups": groups })))
+    Ok(Json(
+        json!({ "data": options_page.fields, "page": options_page, "field_groups": groups }),
+    ))
 }
 
 #[laravel::input]
@@ -116,9 +142,18 @@ pub async fn update_values(
     access::authorize(&user, &options_page.capability).await?;
 
     let schema = Schema::load().await?;
-    let location = Location { target: Target::OptionsPage, options_page: Some(&options_page.slug), ..Location::default() };
+    let location = Location {
+        target: Target::OptionsPage,
+        options_page: Some(&options_page.slug),
+        ..Location::default()
+    };
     let mut errors = FieldErrors::default();
-    let fields = Value::Object(fields::sanitize(&schema.fields_for(&location), &input.fields, "fields", &mut errors));
+    let fields = Value::Object(fields::sanitize(
+        &schema.fields_for(&location),
+        &input.fields,
+        "fields",
+        &mut errors,
+    ));
     reject_invalid_fields(errors)?;
 
     update!(options_page { fields }).await?;

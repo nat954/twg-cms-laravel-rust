@@ -44,6 +44,8 @@ impl Entry {
     /// Whether anonymous visitors may read the entry right now.
     pub fn is_live(&self) -> bool {
         self.status == EntryStatus::Published
-            && self.published_at.is_none_or(|published_at| published_at <= laravel::now().timestamp())
+            && self
+                .published_at
+                .is_none_or(|published_at| published_at <= laravel::now().timestamp())
     }
 }

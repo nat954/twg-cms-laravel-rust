@@ -18,7 +18,12 @@ pub async fn index() -> laravel::Result<Json<Value>> {
 
 pub async fn show(menu: Menu) -> laravel::Result<Json<Value>> {
     let schema = Schema::load().await?;
-    let location = Location { target: Target::MenuItem, menu: Some(&menu.slug), menu_location: menu.location.as_deref(), ..Location::default() };
+    let location = Location {
+        target: Target::MenuItem,
+        menu: Some(&menu.slug),
+        menu_location: menu.location.as_deref(),
+        ..Location::default()
+    };
 
     Ok(Json(json!({
         "item_field_definitions": schema.fields_for(&location),
@@ -52,7 +57,14 @@ pub async fn store(Valid(input): Valid<MenuInput>) -> laravel::Result<(StatusCod
     release_location(input.location.as_deref(), None).await?;
 
     let (items, fields) = contents(&input, &slug).await?;
-    let menu = create!(Menu { slug, name: &input.name, location: input.location.clone(), items, fields }).await?;
+    let menu = create!(Menu {
+        slug,
+        name: &input.name,
+        location: input.location.clone(),
+        items,
+        fields
+    })
+    .await?;
 
     content::changed("menu", "created", menu.id, None).await?;
 
@@ -64,7 +76,13 @@ pub async fn update(mut menu: Menu, Valid(input): Valid<MenuInput>) -> laravel::
 
     let (items, fields) = contents(&input, &menu.slug).await?;
 
-    update!(menu { name: &input.name, location: input.location.clone(), items, fields }).await?;
+    update!(menu {
+        name: &input.name,
+        location: input.location.clone(),
+        items,
+        fields
+    })
+    .await?;
 
     content::changed("menu", "updated", menu.id, None).await?;
 
@@ -87,10 +105,17 @@ async fn release_location(location: Option<&str>, keeping: Option<u64>) -> larav
         return Ok(());
     };
 
-    let holders = Menu::query().filter(Menu::location.eq(location)).filter(Menu::id.ne(keeping.unwrap_or_default())).get().await?;
+    let holders = Menu::query()
+        .filter(Menu::location.eq(location))
+        .filter(Menu::id.ne(keeping.unwrap_or_default()))
+        .get()
+        .await?;
 
     for mut holder in holders {
-        update!(holder { location: None::<String> }).await?;
+        update!(holder {
+            location: None::<String>
+        })
+        .await?;
     }
 
     Ok(())
@@ -107,9 +132,17 @@ async fn contents(input: &MenuInput, slug: &str) -> laravel::Result<(Vec<MenuIte
     };
 
     let schema = Schema::load().await?;
-    let location = Location { target: Target::MenuItem, menu: Some(slug), menu_location: input.location.as_deref(), ..Location::default() };
+    let location = Location {
+        target: Target::MenuItem,
+        menu: Some(slug),
+        menu_location: input.location.as_deref(),
+        ..Location::default()
+    };
     let item_fields = schema.fields_for(&location);
-    let menu_fields = schema.fields_for(&Location { target: Target::Menu, ..location.clone() });
+    let menu_fields = schema.fields_for(&Location {
+        target: Target::Menu,
+        ..location.clone()
+    });
 
     let mut errors = FieldErrors::default();
     tidy(&mut items, &item_fields, "items", &mut errors);
@@ -128,10 +161,17 @@ fn tidy(items: &mut [MenuItem], definitions: &[FieldDefinition], path: &str, err
         }
 
         if item.entry_id.is_none() && item.url.as_deref().is_none_or(str::is_empty) {
-            errors.0.push((format!("{path}.url"), "A menu item needs a URL or an entry.".to_owned()));
+            errors
+                .0
+                .push((format!("{path}.url"), "A menu item needs a URL or an entry.".to_owned()));
         }
 
-        item.fields = Value::Object(fields::sanitize(definitions, &item.fields, &format!("{path}.fields"), errors));
+        item.fields = Value::Object(fields::sanitize(
+            definitions,
+            &item.fields,
+            &format!("{path}.fields"),
+            errors,
+        ));
 
         tidy(&mut item.children, definitions, &format!("{path}.children"), errors);
     }

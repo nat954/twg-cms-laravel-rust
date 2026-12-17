@@ -97,25 +97,53 @@ pub struct FieldDefinition {
     pub required: bool,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub default_value: Value,
-    #[serde(default, deserialize_with = "lenient::choices", skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::choices",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub choices: Vec<Choice>,
     #[serde(default, deserialize_with = "lenient::boolean")]
     pub multiple: bool,
-    #[serde(default, deserialize_with = "lenient::number", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub min: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::number", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub max: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::number", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::number",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub maxlength: Option<f64>,
-    #[serde(default, deserialize_with = "lenient::strings", skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::strings",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub post_type: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_format: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sub_fields: Vec<FieldDefinition>,
-    #[serde(default, deserialize_with = "lenient::layouts", skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::layouts",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub layouts: Vec<Layout>,
-    #[serde(default, deserialize_with = "lenient::strings", skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "lenient::strings",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub clone: Vec<String>,
     /// Everything else a definition carries (wrapper, conditional logic, placeholders, ...).
     #[serde(flatten)]
@@ -138,7 +166,10 @@ impl FieldDefinition {
 
 /// Replaces every `clone` field with the fields it points at, by field key or
 /// by the key of a whole group.
-pub fn resolve_clones(fields: &[FieldDefinition], library: &HashMap<String, Vec<FieldDefinition>>) -> Vec<FieldDefinition> {
+pub fn resolve_clones(
+    fields: &[FieldDefinition],
+    library: &HashMap<String, Vec<FieldDefinition>>,
+) -> Vec<FieldDefinition> {
     resolve_clones_within(fields, library, 0)
 }
 
@@ -156,8 +187,13 @@ fn resolve_clones_within(
                 continue;
             }
 
-            let cloned: Vec<FieldDefinition> =
-                field.clone.iter().filter_map(|key| library.get(key)).flatten().cloned().collect();
+            let cloned: Vec<FieldDefinition> = field
+                .clone
+                .iter()
+                .filter_map(|key| library.get(key))
+                .flatten()
+                .cloned()
+                .collect();
             let cloned = resolve_clones_within(&cloned, library, depth + 1);
 
             if field.settings.get("display").and_then(Value::as_str) == Some("group") && !field.name.is_empty() {
@@ -282,11 +318,19 @@ fn sanitize_value(field: &FieldDefinition, value: Value, path: &str, errors: &mu
         FieldType::Email => {
             let text = as_text(&value).unwrap_or_default();
             let valid = text.split_once('@').is_some_and(|(user, host)| {
-                !user.is_empty() && host.contains('.') && !host.starts_with('.') && !host.ends_with('.') && !text.contains(' ')
+                !user.is_empty()
+                    && host.contains('.')
+                    && !host.starts_with('.')
+                    && !host.ends_with('.')
+                    && !text.contains(' ')
             });
 
             if !valid {
-                return reject(errors, path, format!("The {label} field must be a valid email address."));
+                return reject(
+                    errors,
+                    path,
+                    format!("The {label} field must be a valid email address."),
+                );
             }
 
             Some(Value::String(text))
@@ -318,7 +362,11 @@ fn sanitize_value(field: &FieldDefinition, value: Value, path: &str, errors: &mu
             };
             let open = field.setting_is_on("allow_custom") || field.setting_is_on("other_choice");
 
-            if !open && chosen.iter().any(|value| !field.choices.iter().any(|choice| &choice.value == value)) {
+            if !open
+                && chosen
+                    .iter()
+                    .any(|value| !field.choices.iter().any(|choice| &choice.value == value))
+            {
                 return reject(errors, path, format!("The selected {label} is invalid."));
             }
 
@@ -332,7 +380,11 @@ fn sanitize_value(field: &FieldDefinition, value: Value, path: &str, errors: &mu
             Some(id) => Some(json!(id)),
             None => reject(errors, path, format!("The {label} field must reference a media item.")),
         },
-        FieldType::Gallery | FieldType::Relationship | FieldType::PostObject | FieldType::PageLink | FieldType::User => {
+        FieldType::Gallery
+        | FieldType::Relationship
+        | FieldType::PostObject
+        | FieldType::PageLink
+        | FieldType::User => {
             let ids: Vec<u64> = match &value {
                 Value::Array(values) => values.iter().filter_map(as_id).collect(),
                 other => as_id(other).into_iter().collect(),
@@ -377,7 +429,11 @@ fn sanitize_value(field: &FieldDefinition, value: Value, path: &str, errors: &mu
 
             match normalize_date(date) {
                 Some(date) if is_time(time) => Some(Value::String(format!("{date} {time}"))),
-                _ => reject(errors, path, format!("The {label} field must be a date and time (YYYY-MM-DD HH:MM:SS).")),
+                _ => reject(
+                    errors,
+                    path,
+                    format!("The {label} field must be a date and time (YYYY-MM-DD HH:MM:SS)."),
+                ),
             }
         }
         FieldType::Group => Some(Value::Object(sanitize(&field.sub_fields, &value, path, errors))),
@@ -512,7 +568,11 @@ fn format_value(field: &FieldDefinition, value: Option<&Value>, resolved: &Resol
             None => None,
         });
 
-        if field.holds_many() { Value::Array(found.collect()) } else { found.next().unwrap_or(Value::Null) }
+        if field.holds_many() {
+            Value::Array(found.collect())
+        } else {
+            found.next().unwrap_or(Value::Null)
+        }
     };
 
     match field.kind {
@@ -527,7 +587,11 @@ fn format_value(field: &FieldDefinition, value: Option<&Value>, resolved: &Resol
         FieldType::Group => Value::Object(format(&field.sub_fields, value.unwrap_or(&Value::Null), resolved)),
         FieldType::Repeater => value
             .and_then(Value::as_array)
-            .map(|rows| rows.iter().map(|row| Value::Object(format(&field.sub_fields, row, resolved))).collect())
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| Value::Object(format(&field.sub_fields, row, resolved)))
+                    .collect()
+            })
             .unwrap_or_else(|| json!([])),
         FieldType::FlexibleContent => value
             .and_then(Value::as_array)
@@ -560,11 +624,23 @@ fn check_count(field: &FieldDefinition, count: usize, path: &str, errors: &mut F
     let label = label_of(field);
 
     if field.min.is_some_and(|min| (count as f64) < min) {
-        errors.add(path, format!("The {label} field needs at least {} items.", field.min.unwrap_or_default()));
+        errors.add(
+            path,
+            format!(
+                "The {label} field needs at least {} items.",
+                field.min.unwrap_or_default()
+            ),
+        );
     }
 
     if field.max.is_some_and(|max| max > 0.0 && count as f64 > max) {
-        errors.add(path, format!("The {label} field allows at most {} items.", field.max.unwrap_or_default()));
+        errors.add(
+            path,
+            format!(
+                "The {label} field allows at most {} items.",
+                field.max.unwrap_or_default()
+            ),
+        );
     }
 }
 
@@ -575,7 +651,11 @@ fn reject<T>(errors: &mut FieldErrors, path: &str, message: String) -> Option<T>
 }
 
 fn label_of(field: &FieldDefinition) -> &str {
-    if field.label.is_empty() { &field.name } else { &field.label }
+    if field.label.is_empty() {
+        &field.name
+    } else {
+        &field.label
+    }
 }
 
 fn is_blank(value: &Value) -> bool {
@@ -608,7 +688,11 @@ fn as_id(value: &Value) -> Option<u64> {
 }
 
 fn number_value(number: f64) -> Value {
-    if number.fract() == 0.0 && number.abs() < 9e15 { json!(number as i64) } else { json!(number) }
+    if number.fract() == 0.0 && number.abs() < 9e15 {
+        json!(number as i64)
+    } else {
+        json!(number)
+    }
 }
 
 fn is_link_target(url: &str) -> bool {
@@ -619,7 +703,9 @@ fn is_link_target(url: &str) -> bool {
         return false;
     }
 
-    ["http://", "https://", "mailto:", "tel:", "/", "#"].iter().any(|prefix| lowered.starts_with(prefix))
+    ["http://", "https://", "mailto:", "tel:", "/", "#"]
+        .iter()
+        .any(|prefix| lowered.starts_with(prefix))
 }
 
 /// Accepts `YYYY-MM-DD` and ACF's stored `YYYYMMDD`.
@@ -640,9 +726,13 @@ fn is_time(text: &str) -> bool {
     let parts: Vec<&str> = text.split(':').collect();
 
     (2..=3).contains(&parts.len())
-        && parts.iter().all(|part| part.len() == 2 && part.chars().all(|c| c.is_ascii_digit()))
+        && parts
+            .iter()
+            .all(|part| part.len() == 2 && part.chars().all(|c| c.is_ascii_digit()))
         && parts[0].parse::<u8>().is_ok_and(|hour| hour < 24)
-        && parts[1..].iter().all(|part| part.parse::<u8>().is_ok_and(|value| value < 60))
+        && parts[1..]
+            .iter()
+            .all(|part| part.parse::<u8>().is_ok_and(|value| value < 60))
 }
 
 /// Deserializers for the loose types ACF exports: `1` and `"1"` for `true`,
@@ -654,7 +744,10 @@ pub mod lenient {
         match value {
             Value::Bool(flag) => *flag,
             Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
-            Value::String(text) => !matches!(text.trim().to_ascii_lowercase().as_str(), "" | "0" | "false" | "no" | "off"),
+            Value::String(text) => !matches!(
+                text.trim().to_ascii_lowercase().as_str(),
+                "" | "0" | "false" | "no" | "off"
+            ),
             Value::Array(values) => !values.is_empty(),
             Value::Object(_) => true,
             Value::Null => false,
@@ -689,7 +782,10 @@ pub mod lenient {
         Ok(match Value::deserialize(deserializer)? {
             Value::Object(choices) => choices
                 .into_iter()
-                .map(|(value, label)| Choice { label: as_text(&label).unwrap_or_else(|| value.clone()), value })
+                .map(|(value, label)| Choice {
+                    label: as_text(&label).unwrap_or_else(|| value.clone()),
+                    value,
+                })
                 .collect(),
             Value::Array(choices) => choices
                 .iter()
@@ -700,7 +796,10 @@ pub mod lenient {
 
                         Some(Choice { value, label })
                     }
-                    other => as_text(other).map(|value| Choice { label: value.clone(), value }),
+                    other => as_text(other).map(|value| Choice {
+                        label: value.clone(),
+                        value,
+                    }),
                 })
                 .collect(),
             _ => Vec::new(),
@@ -714,6 +813,9 @@ pub mod lenient {
             _ => Vec::new(),
         };
 
-        layouts.into_iter().map(|layout| serde_json::from_value(layout).map_err(serde::de::Error::custom)).collect()
+        layouts
+            .into_iter()
+            .map(|layout| serde_json::from_value(layout).map_err(serde::de::Error::custom))
+            .collect()
     }
 }

@@ -32,10 +32,13 @@ pub struct ApiToken {
 
 impl ApiToken {
     pub fn is_expired(&self) -> bool {
-        self.expires_at.is_some_and(|expires_at| expires_at <= laravel::now().timestamp())
+        self.expires_at
+            .is_some_and(|expires_at| expires_at <= laravel::now().timestamp())
     }
 
     pub fn allows(&self, ability: &str) -> bool {
-        self.abilities.iter().any(|granted| granted == "*" || granted == ability)
+        self.abilities
+            .iter()
+            .any(|granted| granted == "*" || granted == ability)
     }
 }

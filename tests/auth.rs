@@ -11,11 +11,18 @@ async fn a_login_returns_a_token_that_authenticates_later_requests(app: Applicat
         .json(json!({ "email": user.email.to_uppercase(), "password": "password", "device_name": "iPhone" }))
         .await;
 
-    response.assert_ok().assert_json_path("user.role", "editor").assert_json_path("token_type", "Bearer");
+    response
+        .assert_ok()
+        .assert_json_path("user.role", "editor")
+        .assert_json_path("token_type", "Bearer");
 
     let token = response.json()["token"].as_str().unwrap().to_owned();
 
-    app.get("/api/v1/auth/me").token(&token).await.assert_ok().assert_json_path("data.email", user.email.as_str());
+    app.get("/api/v1/auth/me")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("data.email", user.email.as_str());
 
     Ok(())
 }
@@ -61,7 +68,10 @@ async fn logging_out_revokes_the_token(app: Application) -> laravel::Result<()> 
 
 #[laravel::test]
 async fn unknown_tokens_are_unauthorized(app: Application) {
-    app.get("/api/v1/auth/me").token("twg_not-a-real-token").await.assert_unauthorized();
+    app.get("/api/v1/auth/me")
+        .token("twg_not-a-real-token")
+        .await
+        .assert_unauthorized();
     app.get("/api/v1/auth/me").await.assert_unauthorized();
 }
 
@@ -74,7 +84,10 @@ async fn registration_is_closed_until_it_is_enabled(app: Application) -> laravel
         "password_confirmation": "a-long-and-unusual-passphrase-42",
     });
 
-    app.post("/api/v1/auth/register").json(&registration).await.assert_forbidden();
+    app.post("/api/v1/auth/register")
+        .json(&registration)
+        .await
+        .assert_forbidden();
 
     let admin = User::factory().administrator().create().await?;
     app.put("/api/v1/admin/settings")
@@ -98,9 +111,18 @@ async fn the_admin_api_is_closed_to_subscribers_and_content_keys(app: Applicatio
     let admin = User::factory().administrator().create().await?;
 
     app.get("/api/v1/admin/me").await.assert_unauthorized();
-    app.get("/api/v1/admin/me").token(token_for(&subscriber).await?).await.assert_forbidden();
-    app.get("/api/v1/admin/me").token(content_key_for(&admin).await?).await.assert_forbidden();
-    app.get("/api/v1/admin/me").token(token_for(&admin).await?).await.assert_ok();
+    app.get("/api/v1/admin/me")
+        .token(token_for(&subscriber).await?)
+        .await
+        .assert_forbidden();
+    app.get("/api/v1/admin/me")
+        .token(content_key_for(&admin).await?)
+        .await
+        .assert_forbidden();
+    app.get("/api/v1/admin/me")
+        .token(token_for(&admin).await?)
+        .await
+        .assert_ok();
 
     Ok(())
 }

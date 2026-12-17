@@ -37,7 +37,10 @@ impl Schema {
     }
 
     pub fn groups_for(&self, location: &Location<'_>) -> Vec<&FieldGroup> {
-        self.groups.iter().filter(|group| location.matches(&group.location)).collect()
+        self.groups
+            .iter()
+            .filter(|group| location.matches(&group.location))
+            .collect()
     }
 
     /// The fields to edit at a location, with clones replaced by what they point at.
@@ -91,7 +94,10 @@ impl Presenter {
         Ok(Self {
             schema,
             general,
-            post_types: post_types.into_iter().map(|post_type| (post_type.slug.clone(), post_type)).collect(),
+            post_types: post_types
+                .into_iter()
+                .map(|post_type| (post_type.slug.clone(), post_type))
+                .collect(),
             include_private,
         })
     }
@@ -150,7 +156,11 @@ impl Presenter {
 
     /// The front page answers at `/`, wherever its own slug would put it.
     pub fn public_path(&self, entry: &Entry) -> String {
-        if self.general.front_page_id == Some(entry.id) { "/".to_owned() } else { entry.path.clone() }
+        if self.general.front_page_id == Some(entry.id) {
+            "/".to_owned()
+        } else {
+            entry.path.clone()
+        }
     }
 
     pub async fn menu(&self, menu: &Menu) -> laravel::Result<Value> {
@@ -161,7 +171,10 @@ impl Presenter {
             ..Location::default()
         };
         let item_fields = self.schema.api_fields_for(&location);
-        let menu_fields = self.schema.api_fields_for(&Location { target: Target::Menu, ..location.clone() });
+        let menu_fields = self.schema.api_fields_for(&Location {
+            target: Target::Menu,
+            ..location.clone()
+        });
 
         let mut references = References::default();
         collect_menu_references(&menu.items, &item_fields, &mut references);
@@ -180,7 +193,11 @@ impl Presenter {
     }
 
     pub async fn options(&self, page: &OptionsPage) -> laravel::Result<Map<String, Value>> {
-        let location = Location { target: Target::OptionsPage, options_page: Some(&page.slug), ..Location::default() };
+        let location = Location {
+            target: Target::OptionsPage,
+            options_page: Some(&page.slug),
+            ..Location::default()
+        };
         let fields = self.schema.api_fields_for(&location);
 
         let mut references = References::default();
@@ -190,7 +207,11 @@ impl Presenter {
     }
 
     pub async fn user_fields(&self, user: &User) -> laravel::Result<Map<String, Value>> {
-        let location = Location { target: Target::User, user_role: Some(&user.role), ..Location::default() };
+        let location = Location {
+            target: Target::User,
+            user_role: Some(&user.role),
+            ..Location::default()
+        };
         let fields = self.schema.api_fields_for(&location);
 
         let mut references = References::default();
@@ -218,7 +239,9 @@ impl Presenter {
 
         if !references.users.is_empty() {
             for user in User::find_many(references.users).await? {
-                resolved.users.insert(user.id, json!({ "id": user.id, "name": user.name }));
+                resolved
+                    .users
+                    .insert(user.id, json!({ "id": user.id, "name": user.name }));
             }
         }
 
@@ -273,8 +296,16 @@ fn present_menu_items(items: &[MenuItem], fields: &[FieldDefinition], resolved: 
                 Some(id) => Some(resolved.entries.get(&id)?),
                 None => None,
             };
-            let path = entry.map(|entry| entry["path"].clone()).or_else(|| item.url.clone().map(Value::String));
-            let url = path.as_ref().and_then(Value::as_str).map(|path| if path.starts_with('/') { absolute_url(path) } else { path.to_owned() });
+            let path = entry
+                .map(|entry| entry["path"].clone())
+                .or_else(|| item.url.clone().map(Value::String));
+            let url = path.as_ref().and_then(Value::as_str).map(|path| {
+                if path.starts_with('/') {
+                    absolute_url(path)
+                } else {
+                    path.to_owned()
+                }
+            });
 
             Some(json!({
                 "id": item.id,
@@ -320,7 +351,11 @@ pub async fn unique_slug(
     };
 
     for attempt in 1u32.. {
-        let slug = if attempt == 1 { base.clone() } else { format!("{base}-{attempt}") };
+        let slug = if attempt == 1 {
+            base.clone()
+        } else {
+            format!("{base}-{attempt}")
+        };
         let path = path_for(post_type, &slug, parent);
 
         let taken = Entry::query()
@@ -368,7 +403,9 @@ pub async fn changed(kind: &'static str, action: &'static str, id: u64, path: Op
 
     let payload = json!({ "kind": kind, "action": action, "id": id, "path": path });
 
-    broadcast::public("cms").send("content.changed", payload.clone()).await?;
+    broadcast::public("cms")
+        .send("content.changed", payload.clone())
+        .await?;
 
     let config = laravel::config().section::<Cms>().clone();
 

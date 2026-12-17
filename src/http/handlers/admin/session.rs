@@ -11,8 +11,16 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<J
     let mut capabilities: Vec<String> = cache.capabilities(&user.role).await?.iter().cloned().collect();
     capabilities.sort();
 
-    let post_types = PostType::query().order_by(PostType::menu_position).order_by(PostType::id).get().await?;
-    let options_pages = OptionsPage::query().order_by(OptionsPage::menu_position).order_by(OptionsPage::id).get().await?;
+    let post_types = PostType::query()
+        .order_by(PostType::menu_position)
+        .order_by(PostType::id)
+        .get()
+        .await?;
+    let options_pages = OptionsPage::query()
+        .order_by(OptionsPage::menu_position)
+        .order_by(OptionsPage::id)
+        .get()
+        .await?;
 
     Ok(Json(json!({
         "data": {
@@ -42,7 +50,12 @@ pub async fn dashboard() -> laravel::Result<Json<Value>> {
         );
     }
 
-    let recent = Entry::query().filter(Entry::status.ne(EntryStatus::Trash)).latest(Entry::updated_at).limit(8).get().await?;
+    let recent = Entry::query()
+        .filter(Entry::status.ne(EntryStatus::Trash))
+        .latest(Entry::updated_at)
+        .limit(8)
+        .get()
+        .await?;
 
     Ok(Json(json!({
         "data": {

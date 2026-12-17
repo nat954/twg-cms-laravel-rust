@@ -11,7 +11,11 @@ pub async fn index(request: Request) -> laravel::Result<Response> {
         let presenter = Presenter::load(false).await?;
         let mut options = Map::new();
 
-        for page in OptionsPage::query().filter(OptionsPage::show_in_api.eq(true)).get().await? {
+        for page in OptionsPage::query()
+            .filter(OptionsPage::show_in_api.eq(true))
+            .get()
+            .await?
+        {
             options.insert(page.slug.clone(), Value::Object(presenter.options(&page).await?));
         }
 

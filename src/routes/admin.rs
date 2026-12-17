@@ -21,17 +21,30 @@ pub fn routes(route: &mut Router) {
             route.get("/entries/blueprint", entries::blueprint);
             route.get("/entries/{entry}", entries::show);
             route.post("/entries", entries::store).middleware(can("entries.create"));
-            route.put("/entries/{entry}", entries::update).middleware(can("entries.edit"));
-            route.patch("/entries/{entry}", entries::update).middleware(can("entries.edit"));
-            route.delete("/entries/{entry}", entries::destroy).middleware(can("entries.delete"));
+            route
+                .put("/entries/{entry}", entries::update)
+                .middleware(can("entries.edit"));
+            route
+                .patch("/entries/{entry}", entries::update)
+                .middleware(can("entries.edit"));
+            route
+                .delete("/entries/{entry}", entries::destroy)
+                .middleware(can("entries.delete"));
             route.post("/seo/analyze", seo::analyze);
         });
 
         route.middleware(can("media.view")).group(|route| {
             route.get("/media", media::index);
-            route.post("/media", media::store).middleware(can("media.upload")).middleware(media::upload_limit());
-            route.put("/media/{media}", media::update).middleware(can("media.upload"));
-            route.delete("/media/{media}", media::destroy).middleware(can("media.delete"));
+            route
+                .post("/media", media::store)
+                .middleware(can("media.upload"))
+                .middleware(media::upload_limit());
+            route
+                .put("/media/{media}", media::update)
+                .middleware(can("media.upload"));
+            route
+                .delete("/media/{media}", media::destroy)
+                .middleware(can("media.delete"));
         });
 
         route.get("/menus", menus::index).middleware(can("menus.manage"));
@@ -81,8 +94,12 @@ pub fn routes(route: &mut Router) {
             route.get("/users", users::index);
             route.get("/users/{user}", users::show);
             route.post("/users", users::store).middleware(can("users.manage"));
-            route.put("/users/{user}", users::update).middleware(can("users.manage"));
-            route.delete("/users/{user}", users::destroy).middleware(can("users.manage"));
+            route
+                .put("/users/{user}", users::update)
+                .middleware(can("users.manage"));
+            route
+                .delete("/users/{user}", users::destroy)
+                .middleware(can("users.manage"));
         });
 
         route.get("/roles", roles::index).middleware(can("users.view"));

@@ -14,7 +14,12 @@ use crate::models::{ApiToken, User};
 /// Lets a request through when its user's role grants the capability. A
 /// request authenticated by an API key also needs the key's `admin` ability.
 #[middleware]
-pub async fn can(auth: Auth<User>, request: Request, next: Next, capability: &'static str) -> laravel::Result<Response> {
+pub async fn can(
+    auth: Auth<User>,
+    request: Request,
+    next: Next,
+    capability: &'static str,
+) -> laravel::Result<Response> {
     let user = auth.user().await?.or_abort(401)?;
 
     if let Some(token) = request.extension::<ApiToken>() {

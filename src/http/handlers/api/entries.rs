@@ -42,7 +42,7 @@ pub async fn index(
     Query(filters): Query<EntryFilters>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let preview = previewing(&auth, filters.preview).await?;
+    let preview = previewing(&auth, &request, filters.preview).await?;
     let key = (!preview).then(|| format!("entries:{post_type}:{filters:?}"));
 
     cache::respond(&request, key, async {
@@ -59,13 +59,19 @@ pub async fn index(
         };
 
         if let Some(search) = &filters.search {
-            query = query.filter(Entry::title.contains(search) | Entry::content.contains(search) | Entry::excerpt.contains(search));
+            query = query.filter(
+                Entry::title.contains(search) | Entry::content.contains(search) | Entry::excerpt.contains(search),
+            );
         }
         if let Some(slug) = &filters.slug {
             query = query.filter(Entry::slug.eq(slug));
         }
         if let Some(parent) = filters.parent {
-            query = if parent == 0 { query.filter(Entry::parent_id.is_null()) } else { query.filter(Entry::parent_id.eq(parent)) };
+            query = if parent == 0 {
+                query.filter(Entry::parent_id.is_null())
+            } else {
+                query.filter(Entry::parent_id.eq(parent))
+            };
         }
         if let Some(author) = filters.author {
             query = query.filter(Entry::author_id.eq(author));
@@ -77,7 +83,9 @@ pub async fn index(
             query = query.filter(Entry::id.is_not_in(ids(exclude)));
         }
         if let (Some(key), Some(value)) = (&filters.meta_key, &filters.meta_value)
-            && key.chars().all(|character| character.is_ascii_alphanumeric() || character == '_')
+            && key
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '_')
         {
             query = query.filter(Entry::fields.path(key).eq(value.as_str()));
         }
@@ -101,10 +109,18 @@ pub async fn index(
             (_, false) => query.order_by(Entry::published_at),
             (_, true) => query.order_by(Entry::published_at.desc()),
         };
-        query = if descending { query.order_by(Entry::id.desc()) } else { query.order_by(Entry::id) };
+        query = if descending {
+            query.order_by(Entry::id.desc())
+        } else {
+            query.order_by(Entry::id)
+        };
 
         let per_page = u64::from(filters.per_page);
-        let entries = query.limit(per_page).offset(u64::from(filters.page - 1) * per_page).get().await?;
+        let entries = query
+            .limit(per_page)
+            .offset(u64::from(filters.page - 1) * per_page)
+            .get()
+            .await?;
 
         Ok(json!({
             "data": Presenter::load(preview).await?.entries(&entries).await?,
@@ -132,7 +148,7 @@ pub async fn show(
     Query(query): Query<Preview>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let preview = previewing(&auth, query.preview).await?;
+    let preview = previewing(&auth, &request, query.preview).await?;
     let key = (!preview).then(|| format!("entry:{post_type}:{entry}"));
 
     cache::respond(&request, key, async {
@@ -141,7 +157,13 @@ pub async fn show(
         let by_type = Entry::query().filter(Entry::post_type.eq(&post_type.slug));
         let found = match entry.parse::<u64>() {
             Ok(id) => by_type.filter(Entry::id.eq(id)).first().await?,
-            Err(_) => by_type.filter(Entry::slug.eq(&entry)).order_by(Entry::id).first().await?,
+            Err(_) => {
+                by_type
+                    .filter(Entry::slug.eq(&entry))
+                    .order_by(Entry::id)
+                    .first()
+                    .await?
+            }
         };
 
         let entry = found.filter(|entry| visible(entry, preview)).or_abort(404)?;
@@ -152,7 +174,11 @@ pub async fn show(
 }
 
 pub(crate) fn visible(entry: &Entry, preview: bool) -> bool {
-    if preview { entry.status != EntryStatus::Trash } else { entry.is_live() }
+    if preview {
+        entry.status != EntryStatus::Trash
+    } else {
+        entry.is_live()
+    }
 }
 
 /// An entry with everything a page needs, including its `<head>` metadata.
@@ -167,7 +193,10 @@ pub(crate) async fn detailed(entry: &Entry, preview: bool) -> laravel::Result<Va
 }
 
 async fn public_post_type(slug: &str) -> laravel::Result<PostType> {
-    PostType::first_where(PostType::slug.eq(slug)).await?.filter(|post_type| post_type.is_public).or_abort(404)
+    PostType::first_where(PostType::slug.eq(slug))
+        .await?
+        .filter(|post_type| post_type.is_public)
+        .or_abort(404)
 }
 
 fn ids(list: &str) -> Vec<u64> {

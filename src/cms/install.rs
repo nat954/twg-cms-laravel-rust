@@ -13,7 +13,11 @@ pub async fn defaults() -> laravel::Result<()> {
             continue;
         }
 
-        let capabilities: Vec<String> = role.capabilities.iter().map(|capability| (*capability).to_owned()).collect();
+        let capabilities: Vec<String> = role
+            .capabilities
+            .iter()
+            .map(|capability| (*capability).to_owned())
+            .collect();
 
         create!(Role {
             slug: role.slug,

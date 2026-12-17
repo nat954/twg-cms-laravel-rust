@@ -21,7 +21,7 @@ pub struct Lookup {
 /// Answers "what lives at this URL?" for a frontend's catch-all route: an
 /// entry, a redirect to follow, or nothing.
 pub async fn show(auth: Auth<User>, Query(lookup): Query<Lookup>, request: Request) -> laravel::Result<Response> {
-    let preview = previewing(&auth, lookup.preview).await?;
+    let preview = previewing(&auth, &request, lookup.preview).await?;
     let path = normalize_path(&lookup.path);
     let key = (!preview).then(|| format!("path:{path}"));
 

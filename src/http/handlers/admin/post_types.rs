@@ -9,7 +9,11 @@ use crate::cms::content::{self, path_for};
 use crate::models::{Entry, PostType};
 
 pub async fn index() -> laravel::Result<Json<Value>> {
-    let post_types = PostType::query().order_by(PostType::menu_position).order_by(PostType::id).get().await?;
+    let post_types = PostType::query()
+        .order_by(PostType::menu_position)
+        .order_by(PostType::id)
+        .get()
+        .await?;
 
     Ok(Json(json!({ "data": post_types })))
 }
@@ -94,7 +98,10 @@ pub async fn destroy(post_type: PostType) -> laravel::Result<NoContent> {
         return Err(laravel::abort_with(422, "Built-in post types cannot be deleted."));
     }
 
-    Entry::query().filter(Entry::post_type.eq(&post_type.slug)).delete().await?;
+    Entry::query()
+        .filter(Entry::post_type.eq(&post_type.slug))
+        .delete()
+        .await?;
 
     let id = post_type.id;
     post_type.delete().await?;

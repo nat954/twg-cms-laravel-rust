@@ -19,7 +19,9 @@ impl Setting {
     pub async fn read<T: DeserializeOwned + Default>(key: &str) -> laravel::Result<T> {
         let stored = Self::first_where(Self::key.eq(key)).await?;
 
-        Ok(stored.and_then(|setting| serde_json::from_value(setting.value).ok()).unwrap_or_default())
+        Ok(stored
+            .and_then(|setting| serde_json::from_value(setting.value).ok())
+            .unwrap_or_default())
     }
 
     pub async fn write<T: Serialize>(key: &str, value: &T) -> laravel::Result<()> {

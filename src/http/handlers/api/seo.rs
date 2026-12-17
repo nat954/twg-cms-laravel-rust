@@ -40,7 +40,11 @@ pub async fn sitemap(request: Request) -> laravel::Result<Response> {
 /// Every active redirect, for a frontend that applies them at its edge.
 pub async fn redirects(request: Request) -> laravel::Result<Response> {
     cache::respond(&request, Some("seo:redirects".to_owned()), async {
-        let redirects = Redirect::query().filter(Redirect::active.eq(true)).order_by(Redirect::id).get().await?;
+        let redirects = Redirect::query()
+            .filter(Redirect::active.eq(true))
+            .order_by(Redirect::id)
+            .get()
+            .await?;
 
         Ok(json!({
             "data": redirects.iter().map(|redirect| json!({

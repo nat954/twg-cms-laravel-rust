@@ -10,8 +10,12 @@ use crate::routes::admin;
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").group(|route| {
         route.prefix("/auth").group(|route| {
-            route.post("/login", auth::login).middleware(Throttle::per_minute(20).bucket("auth"));
-            route.post("/register", auth::register).middleware(Throttle::per_minute(10).bucket("auth"));
+            route
+                .post("/login", auth::login)
+                .middleware(Throttle::per_minute(20).bucket("auth"));
+            route
+                .post("/register", auth::register)
+                .middleware(Throttle::per_minute(10).bucket("auth"));
 
             route.middleware(Authenticate::via::<ApiTokens>()).group(|route| {
                 route.get("/me", auth::me);
@@ -19,7 +23,10 @@ pub fn routes(route: &mut Router) {
             });
         });
 
-        route.prefix("/admin").middleware(Authenticate::via::<ApiTokens>()).group(admin::routes);
+        route
+            .prefix("/admin")
+            .middleware(Authenticate::via::<ApiTokens>())
+            .group(admin::routes);
 
         route
             .middleware(Authenticate::via::<ApiTokens>().optional())
