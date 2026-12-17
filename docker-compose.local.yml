@@ -1,0 +1,42 @@
+# Runs the CMS and Postgres on your own machine, without FlyWP's proxy.
+#
+# Copy docker/local.env.example to .env.local, fill it in, then run:
+#
+#   docker compose -f docker-compose.local.yml --env-file .env.local up -d --build
+
+name: twg-cms-local
+
+services:
+    cms:
+        build: .
+        image: twg-cms:local
+        restart: unless-stopped
+        env_file: .env.local
+        environment:
+            DATABASE_URL: postgres://cms:${POSTGRES_PASSWORD}@postgres:5432/cms
+        depends_on:
+            postgres:
+                condition: service_healthy
+        ports:
+            - '127.0.0.1:${CMS_PORT:-8000}:8000'
+        volumes:
+            - storage:/app/storage
+
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: cms
+            POSTGRES_USER: cms
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U cms -d cms']
+            interval: 5s
+            timeout: 5s
+            retries: 12
+        volumes:
+            - database:/var/lib/postgresql
+
+volumes:
+    storage:
+    database:

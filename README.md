@@ -42,6 +42,26 @@ cargo clippy --all-targets -- -D warnings
 npm run check && npm run types:check
 ```
 
+### With Docker
+
+This needs only Docker. It builds the same image as production and runs it with Postgres, reachable from your machine alone.
+
+1. Copy the settings, then set `POSTGRES_PASSWORD` and `CMS_ADMIN_PASSWORD` in `.env.local`:
+
+    ```shell
+    cp docker/local.env.example .env.local
+    ```
+
+2. Build, generate the key, and start:
+
+    ```shell
+    docker compose -f docker-compose.local.yml --env-file .env.local build
+    docker compose -f docker-compose.local.yml --env-file .env.local run --rm --no-deps cms key:generate --show   # paste into APP_KEY
+    docker compose -f docker-compose.local.yml --env-file .env.local up -d
+    ```
+
+Sign in at <http://localhost:8000/admin> with the `CMS_ADMIN_*` values from `.env.local`. Use `down` in place of `up -d` to stop it; the content stays in Docker volumes.
+
 ## The content API
 
 Everything lives under `/api/v1`. Send a token as `Authorization: Bearer twg_...`. Create API keys in the admin under **API keys**; give a frontend key the `content:read` ability, and add `content:preview` to one that should see drafts. Set `CMS_PUBLIC_API=true` to let published content be read with no key at all.
