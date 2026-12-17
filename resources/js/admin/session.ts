@@ -9,6 +9,8 @@ export interface Session {
     taxonomies: Json[];
     options_pages: Json[];
     general: Json;
+    /** Which of the install's websites this admin belongs to. */
+    site: { slug: string; primary: boolean };
     reload: () => void;
 }
 

@@ -9,6 +9,7 @@ mod redirect;
 mod revision;
 mod role;
 mod setting;
+mod site;
 mod taxonomy;
 mod user;
 
@@ -23,5 +24,6 @@ pub use redirect::Redirect;
 pub use revision::Revision;
 pub use role::Role;
 pub use setting::Setting;
+pub use site::Site;
 pub use taxonomy::{EntryTerm, Taxonomy, Term};
 pub use user::{User, UserFactory, UserStatus};

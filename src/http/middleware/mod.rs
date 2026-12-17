@@ -8,8 +8,27 @@ use laravel::prelude::*;
 pub use handle_inertia_requests::HandleInertiaRequests;
 
 use crate::cms::access;
+use crate::cms::sites::{self, Sites};
 use crate::config::cms::Cms;
 use crate::models::{ApiToken, User};
+
+/// Points the whole request at the site its domain belongs to. A domain no
+/// site claims reaches the first site.
+#[middleware]
+pub async fn serve_site(request: Request, next: Next) -> laravel::Result<Response> {
+    let host = request.host().to_lowercase();
+    let host = host.split(':').next().unwrap_or_default();
+
+    let Some(site) = laravel::resolve::<Sites>().await?.for_host(host).await? else {
+        return Ok(next.run(request).await);
+    };
+
+    if !site.active {
+        return Err(laravel::abort_with(503, "This site is switched off."));
+    }
+
+    sites::within(site, next.run(request)).await
+}
 
 /// Lets a request through when its user's role grants the capability. A
 /// request authenticated by an API key also needs the key's `admin` ability.

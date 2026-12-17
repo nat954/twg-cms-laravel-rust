@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::cms::languages::Language;
+use crate::cms::sites;
 use crate::config::cms::Cms;
 use crate::models::Setting;
 
@@ -62,6 +63,10 @@ impl General {
 
 /// The public address of the site's frontend, without a trailing slash.
 pub fn frontend_url() -> String {
+    if let Some(url) = sites::frontend_url() {
+        return url.trim_end_matches('/').to_owned();
+    }
+
     let config = laravel::config();
     let url = config
         .section::<Cms>()

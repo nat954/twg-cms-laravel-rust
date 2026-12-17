@@ -9,6 +9,8 @@ use std::sync::{Arc, RwLock};
 use bytes::Bytes;
 use laravel::container::singleton;
 use laravel::prelude::*;
+
+use crate::cms::sites;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -59,8 +61,14 @@ impl ContentCache {
         cached
     }
 
+    /// Forgets the current site's responses.
     pub fn flush(&self) {
-        self.bodies.write().expect("cache lock").clear();
+        let ours = site_key("");
+
+        self.bodies
+            .write()
+            .expect("cache lock")
+            .retain(|key, _| !key.starts_with(&ours));
     }
 
     pub fn stats(&self) -> Value {
@@ -70,6 +78,11 @@ impl ContentCache {
             "misses": self.misses.load(Ordering::Relaxed),
         })
     }
+}
+
+/// Each site's responses are kept under its own prefix.
+fn site_key(key: &str) -> String {
+    format!("{}\u{1f}{key}", sites::current())
 }
 
 fn etag_of(body: &[u8]) -> String {
@@ -89,6 +102,7 @@ pub async fn respond(
     };
 
     let cache = laravel::resolve::<ContentCache>().await?;
+    let key = site_key(&key);
 
     let (cached, state) = match cache.get(&key) {
         Some(cached) => (cached, "hit"),

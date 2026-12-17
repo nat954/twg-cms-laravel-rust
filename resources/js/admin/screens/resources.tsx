@@ -1,8 +1,8 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
-import type { Json } from '../api';
+import { api, type Json } from '../api';
 import { allows, useSession, languagesOf } from '../session';
-import { Badge, Card, formatDate, Loading, useLoad } from '../ui';
+import { Badge, Button, Card, formatDate, Loading, useAction, useLoad } from '../ui';
 import { Crud } from './crud';
 
 export function PostTypes() {
@@ -99,6 +99,110 @@ export function OptionsPages() {
                 { name: 'menu_position', label: 'Menu position', kind: 'number', initial: 0 },
             ]}
             toBody={(values) => ({ ...values, menu_position: values.menu_position ?? 0 })}
+        />
+    );
+}
+
+/** The other websites this install serves. Shown on the first site only. */
+export function Sites() {
+    const { run } = useAction();
+    const [version, setVersion] = useState(0);
+
+    const remove = (site: Json) => {
+        const typed = window.prompt(
+            `This deletes ${site.name} with all of its content, users and settings. Type ${site.slug} to confirm.`,
+        );
+
+        if (typed === site.slug) {
+            void run(() => api('DELETE', `/sites/${site.slug}?confirm=${site.slug}`), 'Site deleted.').then(() =>
+                setVersion((current) => current + 1),
+            );
+        }
+    };
+
+    return (
+        <Crud
+            key={version}
+            title="Sites"
+            description="Each site has its own content, users, settings and API keys, and is reached on its own domains. This site answers every other domain."
+            path="/sites"
+            idKey="slug"
+            newLabel="Add site"
+            canDelete={() => false}
+            columns={[
+                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                {
+                    label: 'Domains',
+                    render: (row) => (
+                        <div className="flex flex-col">
+                            {row.domains.map((domain: string) => (
+                                <a
+                                    key={domain}
+                                    href={`https://${domain}/admin`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-emerald-800 hover:underline"
+                                >
+                                    {domain}
+                                </a>
+                            ))}
+                        </div>
+                    ),
+                },
+                {
+                    label: 'Status',
+                    render: (row) => (row.active ? <Badge tone="green">Active</Badge> : <Badge>Off</Badge>),
+                },
+                {
+                    label: '',
+                    className: 'text-right',
+                    render: (row) => (
+                        <Button variant="ghost" onClick={() => remove(row)}>
+                            Delete
+                        </Button>
+                    ),
+                },
+            ]}
+            fields={[
+                { name: 'name', label: 'Name', required: true },
+                {
+                    name: 'slug',
+                    label: 'Slug',
+                    onlyNew: true,
+                    hint: 'Lowercase letters, numbers and underscores. Leave blank to make one from the name. It cannot change later.',
+                },
+                {
+                    name: 'domains',
+                    label: 'Domains',
+                    kind: 'textarea',
+                    required: true,
+                    hint: 'One per line, without https://. The admin and API for this site answer on these.',
+                },
+                {
+                    name: 'frontend_url',
+                    label: 'Frontend URL',
+                    hint: 'Where the public website lives. Defaults to the first domain.',
+                },
+                { name: 'admin_name', label: 'Administrator name', onlyNew: true, required: true },
+                { name: 'admin_email', label: 'Administrator email', onlyNew: true, required: true },
+                {
+                    name: 'admin_password',
+                    label: 'Administrator password',
+                    kind: 'password',
+                    onlyNew: true,
+                    required: true,
+                    hint: 'At least 12 characters.',
+                },
+                { name: 'active', label: 'Active', kind: 'checkbox', initial: true },
+            ]}
+            toBody={(values) => ({
+                ...values,
+                slug: values.slug || undefined,
+                frontend_url: values.frontend_url || null,
+                domains: (Array.isArray(values.domains) ? values.domains : String(values.domains ?? '').split(/[\n,]/))
+                    .map((domain: string) => domain.trim())
+                    .filter(Boolean),
+            })}
         />
     );
 }

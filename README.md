@@ -115,6 +115,17 @@ Pick whichever fits the frontend:
 - **WebSockets.** Set `CMS_BROADCAST=true` and `BROADCAST_CONNECTION=reverb` to also publish on the public `cms` channel for Laravel Echo. This needs a Reverb server and a queue worker.
 - **ETags.** Every response carries one, so a conditional request costs a `304`.
 
+## Many sites on one install
+
+One install can serve many websites. Each site has its own content, users, roles, settings, API keys, and media folder, and is reached on its own domains.
+
+- The first site is the one a fresh install gives you. It answers any domain no other site claims, and its administrators manage the others under Sites in the admin.
+- Add a site in the admin, over `POST /api/v1/admin/sites`, or with `twg-cms sites:create acme --domain cms.acme.com --email owner@acme.com --password ...`.
+- A site's admin is at `https://{its domain}/admin` and its API at `https://{its domain}/api/v1`. A token or login from one site opens nothing on another.
+- Each site lives in its own Postgres schema (`site_{slug}`) in the same database. `twg-cms sites:migrate` brings them up to date, and the container runs it on start.
+- Point each domain at the container. On FlyWP, list them all in `CMS_DOMAIN`, separated by commas, so the proxy routes them and issues their certificates.
+- Each site opens its own pool of database connections when it is first used, so watch Postgres's `max_connections` as the number of sites grows.
+
 ## Deploying on FlyWP
 
 The CMS ships as one Docker image. FlyWP's nginx proxy routes a domain to any container on its Docker network that declares `VIRTUAL_HOST`, and issues the certificate named in `LETSENCRYPT_HOST`. `docker-compose.yml` sets that up alongside a Postgres container.

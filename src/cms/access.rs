@@ -12,11 +12,13 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
+use crate::cms::sites;
 use crate::models::{ApiToken, Role, TokenKind, User};
 
 /// Every capability a role can grant. `*` grants them all.
 pub const CAPABILITIES: &[(&str, &str)] = &[
     ("admin.access", "Sign in to the admin"),
+    ("sites.manage", "Add and remove the other websites on this install"),
     ("entries.view", "List and open entries in the admin"),
     ("entries.create", "Create entries"),
     ("entries.edit", "Edit their own entries"),
@@ -130,7 +132,8 @@ type Capabilities = Arc<HashSet<String>>;
 /// usually authenticates without touching the database.
 #[derive(Default)]
 pub struct AccessCache {
-    roles: RwLock<Option<Arc<HashMap<String, Capabilities>>>>,
+    /// Each site's roles, by the site's slug.
+    roles: RwLock<HashMap<String, Arc<HashMap<String, Capabilities>>>>,
     tokens: RwLock<HashMap<String, CachedToken>>,
 }
 
@@ -147,7 +150,8 @@ async fn access_cache() -> laravel::Result<AccessCache> {
 
 impl AccessCache {
     pub async fn capabilities(&self, role: &str) -> laravel::Result<Capabilities> {
-        let cached = self.roles.read().expect("roles lock").clone();
+        let site = sites::current();
+        let cached = self.roles.read().expect("roles lock").get(&site).cloned();
 
         let roles = match cached {
             Some(roles) => roles,
@@ -159,7 +163,7 @@ impl AccessCache {
                     .collect();
                 let roles = Arc::new(roles);
 
-                *self.roles.write().expect("roles lock") = Some(roles.clone());
+                self.roles.write().expect("roles lock").insert(site, roles.clone());
 
                 roles
             }
@@ -169,7 +173,7 @@ impl AccessCache {
     }
 
     pub fn forget_roles(&self) {
-        *self.roles.write().expect("roles lock") = None;
+        self.roles.write().expect("roles lock").remove(&sites::current());
     }
 
     pub fn forget_tokens(&self) {
@@ -181,7 +185,9 @@ impl AccessCache {
             return Ok(None);
         }
 
-        let hash = hash_token(plain);
+        // A token only opens the site it was issued on.
+        let hash = format!("{}:{}", sites::current(), hash_token(plain));
+        let stored_hash = hash_token(plain);
 
         if let Some(cached) = self.tokens.read().expect("tokens lock").get(&hash)
             && cached.cached_at.elapsed() < TOKEN_CACHE_LIFETIME
@@ -193,7 +199,7 @@ impl AccessCache {
             return Ok(Some((cached.user.clone(), cached.token.clone())));
         }
 
-        let Some(mut token) = ApiToken::first_where(ApiToken::token_hash.eq(&hash)).await? else {
+        let Some(mut token) = ApiToken::first_where(ApiToken::token_hash.eq(&stored_hash)).await? else {
             return Ok(None);
         };
 

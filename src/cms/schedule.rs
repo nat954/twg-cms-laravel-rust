@@ -2,7 +2,7 @@
 
 use laravel::time::Timestamp;
 
-use crate::cms::content;
+use crate::cms::{content, sites};
 use crate::models::{Entry, EntryStatus};
 
 /// Settles what an entry's status and publication time should be stored as.
@@ -20,7 +20,11 @@ pub fn settle(status: EntryStatus, published_at: Option<Timestamp>) -> (EntrySta
     }
 }
 
-/// Publishes every scheduled entry whose time has come.
+pub async fn publish_due_everywhere() -> laravel::Result<()> {
+    sites::each(publish_due).await
+}
+
+/// Publishes the current site's scheduled entries whose time has come.
 pub async fn publish_due() -> laravel::Result<()> {
     let due = Entry::query()
         .filter(Entry::status.eq(EntryStatus::Scheduled))

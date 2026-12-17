@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 
 use crate::cms::access::{AccessCache, CAPABILITIES};
 use crate::cms::settings::General;
+use crate::cms::sites;
 use crate::models::{Entry, EntryStatus, Media, OptionsPage, PostType, Taxonomy, User};
 
 /// What the admin needs to draw itself for the signed-in user.
@@ -31,6 +32,7 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<J
             "taxonomies": Taxonomy::query().order_by(Taxonomy::menu_position).order_by(Taxonomy::id).get().await?,
             "options_pages": options_pages,
             "general": General::read().await?,
+            "site": { "slug": sites::current(), "primary": sites::is_primary() },
         }
     })))
 }

@@ -11,4 +11,5 @@ pub mod revisions;
 pub mod schedule;
 pub mod seo;
 pub mod settings;
+pub mod sites;
 pub mod terms;

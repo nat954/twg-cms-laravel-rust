@@ -15,7 +15,7 @@ use crate::cms::languages::Languages;
 use crate::cms::live::LiveUpdates;
 use crate::cms::location::{Location, Target};
 use crate::cms::settings::{General, absolute_url};
-use crate::cms::terms;
+use crate::cms::{sites, terms};
 use crate::config::cms::Cms;
 use crate::models::{Entry, FieldGroup, Media, Menu, MenuItem, OptionsPage, PostType, Taxonomy, User};
 
@@ -532,7 +532,10 @@ pub async fn refresh_descendant_paths(parent: &Entry, post_types: &HashMap<Strin
 pub async fn changed(kind: &'static str, action: &'static str, id: u64, path: Option<String>) -> laravel::Result<()> {
     laravel::resolve::<ContentCache>().await?.flush();
 
-    let payload = json!({ "kind": kind, "action": action, "id": id, "path": path });
+    let mut payload = json!({ "kind": kind, "action": action, "id": id, "path": path });
+    if !sites::is_primary() {
+        payload["site"] = json!(sites::current());
+    }
 
     laravel::resolve::<LiveUpdates>().await?.publish(payload.clone());
 

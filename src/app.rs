@@ -7,7 +7,7 @@ use tower_http::compression::CompressionLayer;
 use crate::cms::schedule;
 use crate::config::cms::Cms;
 
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, serve_site};
 use crate::models::User;
 use crate::routes;
 
@@ -29,7 +29,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_ticks(|ticks, _| {
             ticks
-                .every(PUBLISH_INTERVAL_SECONDS.seconds(), schedule::publish_due)
+                .every(PUBLISH_INTERVAL_SECONDS.seconds(), schedule::publish_due_everywhere)
                 .name("publish-scheduled-entries")
                 .immediately()
                 .when(|host| host.is_server());
@@ -39,6 +39,7 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.trust_proxies(proxies.split(',').map(str::trim).filter(|proxy| !proxy.is_empty()));
             }
 
+            middleware.prepend(serve_site);
             middleware.append(layer(CompressionLayer::new()));
 
             middleware.web(|web| {

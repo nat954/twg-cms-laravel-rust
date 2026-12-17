@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::Listing;
 use crate::cms::content::{self, media_json};
 use crate::cms::images;
+use crate::cms::sites;
 use crate::models::{Media, User};
 
 const ALLOWED_TYPES: &[&str] = &[
@@ -99,7 +100,10 @@ pub async fn store(
         .filter(|_| mime_type.starts_with("image/"));
 
     let now = laravel::now();
-    let directory = format!("media/{}/{:02}", now.year(), now.month());
+    let directory = match sites::current() {
+        site if site.is_empty() => format!("media/{}/{:02}", now.year(), now.month()),
+        site => format!("sites/{site}/media/{}/{:02}", now.year(), now.month()),
+    };
     let original = if images::resizable(&mime_type) {
         tokio::fs::read(upload.file.path()).await?
     } else {

@@ -6,6 +6,7 @@ set -e
 if [ "$1" = "serve" ]; then
     twg-cms migrate --force
     twg-cms cms:install
+    twg-cms sites:migrate
     exec twg-cms
 fi
 

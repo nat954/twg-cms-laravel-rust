@@ -1,0 +1,141 @@
+use app::models::User;
+use app::testing::{content_key_for, token_for};
+use laravel::testing::prelude::*;
+
+/// A site's schema is real and outlives the test's transaction, so each test
+/// names its own and deletes it at the end.
+fn fresh_slug() -> String {
+    format!("t_{}", laravel::str::random(10).to_lowercase())
+}
+
+#[laravel::test]
+async fn each_site_keeps_its_own_content_users_and_keys(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().administrator().create().await?;
+    let token = token_for(&admin).await?;
+    let key = content_key_for(&admin).await?;
+    let slug = fresh_slug();
+    let domain = format!("{}.example.test", slug.replace('_', "-"));
+
+    app.post("/api/v1/admin/entries")
+        .token(&token)
+        .json(json!({ "post_type": "page", "title": "First Site Page", "status": "published" }))
+        .await
+        .assert_created();
+
+    app.post("/api/v1/admin/sites")
+        .token(&token)
+        .json(json!({
+            "name": "Second Site",
+            "slug": slug,
+            "domains": [domain],
+            "admin_name": "Site Admin",
+            "admin_email": "owner@second.test",
+            "admin_password": "a-long-enough-password",
+        }))
+        .await
+        .assert_created()
+        .assert_json_path("data.slug", slug.as_str());
+
+    // The first site's tokens open nothing on the second site.
+    app.get("/api/v1/entries/page")
+        .header("host", &domain)
+        .token(&key)
+        .await
+        .assert_unauthorized();
+
+    let theirs = app
+        .post("/api/v1/auth/login")
+        .header("host", &domain)
+        .json(json!({ "email": "owner@second.test", "password": "a-long-enough-password" }))
+        .await
+        .assert_ok()
+        .json()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    app.get("/api/v1/entries/page")
+        .header("host", &domain)
+        .token(&theirs)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 0);
+
+    app.post("/api/v1/admin/entries")
+        .header("host", &domain)
+        .token(&theirs)
+        .json(json!({ "post_type": "page", "title": "Second Site Page", "status": "published" }))
+        .await
+        .assert_created();
+
+    app.get("/api/v1/entries/page")
+        .header("host", &domain)
+        .token(&theirs)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.title", "Second Site Page")
+        .assert_json_path("data.0.url", format!("https://{domain}/second-site-page").as_str());
+
+    app.get("/api/v1/entries/page")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.title", "First Site Page");
+
+    // Only the first site manages sites.
+    app.get("/api/v1/admin/sites")
+        .header("host", &domain)
+        .token(&theirs)
+        .await
+        .assert_not_found();
+
+    app.delete(format!("/api/v1/admin/sites/{slug}"))
+        .token(&token)
+        .await
+        .assert_unprocessable();
+    app.delete(format!("/api/v1/admin/sites/{slug}?confirm={slug}"))
+        .token(&token)
+        .await
+        .assert_no_content();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_domain_belongs_to_one_site(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().administrator().create().await?;
+    let token = token_for(&admin).await?;
+    let slug = fresh_slug();
+    let domain = format!("{}.example.test", slug.replace('_', "-"));
+
+    let site = |slug: String| {
+        json!({
+            "name": "A Site",
+            "slug": slug,
+            "domains": [domain],
+            "admin_name": "Site Admin",
+            "admin_email": "owner@second.test",
+            "admin_password": "a-long-enough-password",
+        })
+    };
+
+    app.post("/api/v1/admin/sites")
+        .token(&token)
+        .json(site(slug.clone()))
+        .await
+        .assert_created();
+    app.post("/api/v1/admin/sites")
+        .token(&token)
+        .json(site(fresh_slug()))
+        .await
+        .assert_unprocessable();
+
+    app.delete(format!("/api/v1/admin/sites/{slug}?confirm={slug}"))
+        .token(&token)
+        .await
+        .assert_no_content();
+
+    Ok(())
+}
