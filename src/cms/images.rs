@@ -31,14 +31,23 @@ pub fn resizable(mime_type: &str) -> bool {
 }
 
 /// Makes and stores every size of an image, beside the original at `path`.
-pub async fn generate(disk: &str, path: &str, mime_type: &str, original: Vec<u8>) -> laravel::Result<BTreeMap<String, MediaSize>> {
+pub async fn generate(
+    disk: &str,
+    path: &str,
+    mime_type: &str,
+    original: Vec<u8>,
+) -> laravel::Result<BTreeMap<String, MediaSize>> {
     let mut sizes = BTreeMap::new();
 
     if !resizable(mime_type) {
         return Ok(sizes);
     }
 
-    let format = if mime_type == "image/png" { ImageFormat::Png } else { ImageFormat::Jpeg };
+    let format = if mime_type == "image/png" {
+        ImageFormat::Png
+    } else {
+        ImageFormat::Jpeg
+    };
     // A file that claims to be an image but cannot be decoded keeps only its original.
     let copies = task::spawn_blocking(move || copies(&original, format).unwrap_or_default()).await?;
 
@@ -49,7 +58,14 @@ pub async fn generate(disk: &str, path: &str, mime_type: &str, original: Vec<u8>
         let copy_path = format!("{stem}-{}x{}.{extension}", copy.width, copy.height);
 
         disk_handle.put(&copy_path, copy.bytes).await?;
-        sizes.insert(copy.name.to_owned(), MediaSize { path: copy_path, width: copy.width, height: copy.height });
+        sizes.insert(
+            copy.name.to_owned(),
+            MediaSize {
+                path: copy_path,
+                width: copy.width,
+                height: copy.height,
+            },
+        );
     }
 
     Ok(sizes)
@@ -79,11 +95,19 @@ fn copies(original: &[u8], format: ImageFormat) -> image::ImageResult<Vec<Copy>>
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
 
-    let mut copies = vec![encode("thumbnail", &image.resize_to_fill(THUMBNAIL, THUMBNAIL, FilterType::CatmullRom), format)?];
+    let mut copies = vec![encode(
+        "thumbnail",
+        &image.resize_to_fill(THUMBNAIL, THUMBNAIL, FilterType::CatmullRom),
+        format,
+    )?];
 
     for (name, width) in WIDTHS {
         if *width < image.width() {
-            copies.push(encode(name, &image.resize(*width, u32::MAX, FilterType::CatmullRom), format)?);
+            copies.push(encode(
+                name,
+                &image.resize(*width, u32::MAX, FilterType::CatmullRom),
+                format,
+            )?);
         }
     }
 
@@ -99,5 +123,10 @@ fn encode(name: &'static str, image: &DynamicImage, format: ImageFormat) -> imag
         image.write_to(&mut Cursor::new(&mut bytes), format)?;
     }
 
-    Ok(Copy { name, bytes, width: image.width(), height: image.height() })
+    Ok(Copy {
+        name,
+        bytes,
+        width: image.width(),
+        height: image.height(),
+    })
 }

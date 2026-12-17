@@ -23,7 +23,11 @@ async fn each_content_change_is_kept_and_can_be_restored(app: Application) -> la
         .assert_ok();
 
     // Changing only the status or order is not a new version of the content.
-    app.put(format!("/api/v1/admin/entries/{id}")).token(&token).json(json!({ "menu_order": 4 })).await.assert_ok();
+    app.put(format!("/api/v1/admin/entries/{id}"))
+        .token(&token)
+        .json(json!({ "menu_order": 4 }))
+        .await
+        .assert_ok();
 
     let revisions = app
         .get(format!("/api/v1/admin/entries/{id}/revisions"))
@@ -37,7 +41,11 @@ async fn each_content_change_is_kept_and_can_be_restored(app: Application) -> la
         .json();
     let first = revisions["data"][1]["id"].as_u64().unwrap();
 
-    app.get(format!("/api/v1/admin/revisions/{first}")).token(&token).await.assert_ok().assert_json_path("data.content", "<p>First draft.</p>");
+    app.get(format!("/api/v1/admin/revisions/{first}"))
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("data.content", "<p>First draft.</p>");
 
     app.post(format!("/api/v1/admin/revisions/{first}/restoration"))
         .token(&token)
@@ -47,7 +55,10 @@ async fn each_content_change_is_kept_and_can_be_restored(app: Application) -> la
         .assert_json_path("data.content", "<p>First draft.</p>")
         .assert_json_path("data.menu_order", 4);
 
-    app.get(format!("/api/v1/admin/entries/{id}/revisions")).token(&token).await.assert_json_count_at("data", 3);
+    app.get(format!("/api/v1/admin/entries/{id}/revisions"))
+        .token(&token)
+        .await
+        .assert_json_count_at("data", 3);
 
     Ok(())
 }
@@ -67,12 +78,19 @@ async fn only_the_newest_revisions_are_kept(app: Application) -> laravel::Result
         .unwrap();
 
     for version in 1..=32 {
-        app.put(format!("/api/v1/admin/entries/{id}")).token(&token).json(json!({ "title": format!("Version {version}") })).await.assert_ok();
+        app.put(format!("/api/v1/admin/entries/{id}"))
+            .token(&token)
+            .json(json!({ "title": format!("Version {version}") }))
+            .await
+            .assert_ok();
     }
 
     assert_eq!(Revision::query().filter(Revision::entry_id.eq(id)).count().await?, 30);
 
-    app.get(format!("/api/v1/admin/entries/{id}/revisions")).token(&token).await.assert_json_path("data.29.title", "Version 3");
+    app.get(format!("/api/v1/admin/entries/{id}/revisions"))
+        .token(&token)
+        .await
+        .assert_json_path("data.29.title", "Version 3");
 
     Ok(())
 }
@@ -91,10 +109,19 @@ async fn authors_cannot_read_or_restore_revisions_of_others(app: Application) ->
         .json()["data"]["id"]
         .as_u64()
         .unwrap();
-    let revision = Revision::query().filter(Revision::entry_id.eq(id)).first_or_fail().await?;
+    let revision = Revision::query()
+        .filter(Revision::entry_id.eq(id))
+        .first_or_fail()
+        .await?;
 
-    app.get(format!("/api/v1/admin/entries/{id}/revisions")).token(&author_token).await.assert_forbidden();
-    app.post(format!("/api/v1/admin/revisions/{}/restoration", revision.id)).token(&author_token).await.assert_forbidden();
+    app.get(format!("/api/v1/admin/entries/{id}/revisions"))
+        .token(&author_token)
+        .await
+        .assert_forbidden();
+    app.post(format!("/api/v1/admin/revisions/{}/restoration", revision.id))
+        .token(&author_token)
+        .await
+        .assert_forbidden();
 
     Ok(())
 }

@@ -20,7 +20,10 @@ async fn an_entry_published_for_later_goes_live_when_its_time_comes(app: Applica
         .assert_json_path("data.status", "scheduled");
 
     schedule::publish_due().await?;
-    app.get("/api/v1/entries/post/launch-day").token(&key).await.assert_not_found();
+    app.get("/api/v1/entries/post/launch-day")
+        .token(&key)
+        .await
+        .assert_not_found();
     app.get("/sitemap.xml").await.assert_dont_see("launch-day");
 
     app.travel(25.hours());
@@ -60,7 +63,12 @@ async fn scheduling_without_a_future_time_publishes_now(app: Application) -> lar
         .assert_ok()
         .assert_json_path("data.status", "scheduled");
 
-    app.put(format!("/api/v1/admin/entries/{id}")).token(&token).json(json!({ "status": "draft" })).await.assert_ok().assert_json_path("data.status", "draft");
+    app.put(format!("/api/v1/admin/entries/{id}"))
+        .token(&token)
+        .json(json!({ "status": "draft" }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.status", "draft");
 
     Ok(())
 }

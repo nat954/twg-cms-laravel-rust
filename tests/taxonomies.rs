@@ -9,7 +9,14 @@ async fn admin() -> laravel::Result<(String, String)> {
 }
 
 async fn term(app: &Application, token: &str, body: serde_json::Value) -> u64 {
-    app.post("/api/v1/admin/terms").token(token).json(body).await.assert_created().json()["data"]["id"].as_u64().unwrap()
+    app.post("/api/v1/admin/terms")
+        .token(token)
+        .json(body)
+        .await
+        .assert_created()
+        .json()["data"]["id"]
+        .as_u64()
+        .unwrap()
 }
 
 #[laravel::test]
@@ -17,7 +24,12 @@ async fn entries_are_filed_under_terms_and_filtered_by_them(app: Application) ->
     let (token, key) = admin().await?;
 
     let news = term(&app, &token, json!({ "taxonomy": "category", "name": "News" })).await;
-    let local = term(&app, &token, json!({ "taxonomy": "category", "name": "Local News", "parent_id": news })).await;
+    let local = term(
+        &app,
+        &token,
+        json!({ "taxonomy": "category", "name": "Local News", "parent_id": news }),
+    )
+    .await;
     let rural = term(&app, &token, json!({ "taxonomy": "tag", "name": "Rural" })).await;
     term(&app, &token, json!({ "taxonomy": "category", "name": "Empty" })).await;
 
@@ -47,10 +59,20 @@ async fn entries_are_filed_under_terms_and_filtered_by_them(app: Application) ->
         .assert_ok()
         .assert_json_count_at("data", 1)
         .assert_json_path("data.0.slug", "field-day");
-    app.get(format!("/api/v1/entries/post?taxonomy=tag&term={rural}")).token(&key).await.assert_json_count_at("data", 1);
-    app.get("/api/v1/entries/post?taxonomy=category&term=empty").token(&key).await.assert_json_count_at("data", 0);
+    app.get(format!("/api/v1/entries/post?taxonomy=tag&term={rural}"))
+        .token(&key)
+        .await
+        .assert_json_count_at("data", 1);
+    app.get("/api/v1/entries/post?taxonomy=category&term=empty")
+        .token(&key)
+        .await
+        .assert_json_count_at("data", 0);
 
-    app.get("/api/v1/terms/category").token(&key).await.assert_ok().assert_json_count_at("data", 3);
+    app.get("/api/v1/terms/category")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 3);
     app.get("/api/v1/terms/category?hide_empty=true")
         .token(&key)
         .await
@@ -65,7 +87,10 @@ async fn entries_are_filed_under_terms_and_filtered_by_them(app: Application) ->
         .assert_json_path("type", "term")
         .assert_json_path("data.parent_id", news);
 
-    app.get("/sitemap.xml").await.assert_see("/category/local-news</loc>").assert_dont_see("/category/empty</loc>");
+    app.get("/sitemap.xml")
+        .await
+        .assert_see("/category/local-news</loc>")
+        .assert_dont_see("/category/empty</loc>");
 
     Ok(())
 }
@@ -87,7 +112,11 @@ async fn saving_terms_replaces_only_the_submitted_taxonomies(app: Application) -
         .as_u64()
         .unwrap();
 
-    app.put(format!("/api/v1/admin/entries/{id}")).token(&token).json(json!({ "terms": { "category": [events] } })).await.assert_ok();
+    app.put(format!("/api/v1/admin/entries/{id}"))
+        .token(&token)
+        .json(json!({ "terms": { "category": [events] } }))
+        .await
+        .assert_ok();
 
     app.get(format!("/api/v1/admin/entries/{id}"))
         .token(&token)
@@ -137,9 +166,18 @@ async fn custom_taxonomies_attach_to_post_types_and_carry_fields(app: Applicatio
         .await
         .assert_created();
 
-    app.post("/api/v1/admin/terms").token(&token).json(json!({ "taxonomy": "region", "name": "Waikato" })).await.assert_invalid(&["fields.population"]);
+    app.post("/api/v1/admin/terms")
+        .token(&token)
+        .json(json!({ "taxonomy": "region", "name": "Waikato" }))
+        .await
+        .assert_invalid(&["fields.population"]);
 
-    let waikato = term(&app, &token, json!({ "taxonomy": "region", "name": "Waikato", "fields": { "population": 500000 } })).await;
+    let waikato = term(
+        &app,
+        &token,
+        json!({ "taxonomy": "region", "name": "Waikato", "fields": { "population": 500000 } }),
+    )
+    .await;
 
     app.post("/api/v1/admin/terms")
         .token(&token)
@@ -160,10 +198,19 @@ async fn custom_taxonomies_attach_to_post_types_and_carry_fields(app: Applicatio
         .assert_json_path("data.fields.population", 500000)
         .assert_json_path("data.count", 1);
 
-    app.get("/api/v1/site").token(&key).await.assert_json_path("data.taxonomies.0.slug", "region");
+    app.get("/api/v1/site")
+        .token(&key)
+        .await
+        .assert_json_path("data.taxonomies.0.slug", "region");
 
-    app.delete("/api/v1/admin/taxonomies/category").token(&token).await.assert_status(422);
-    app.delete("/api/v1/admin/taxonomies/region").token(&token).await.assert_no_content();
+    app.delete("/api/v1/admin/taxonomies/category")
+        .token(&token)
+        .await
+        .assert_status(422);
+    app.delete("/api/v1/admin/taxonomies/region")
+        .token(&token)
+        .await
+        .assert_no_content();
     app.get("/api/v1/terms/region").token(&key).await.assert_not_found();
 
     Ok(())

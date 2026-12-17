@@ -102,7 +102,10 @@ impl Presenter {
                 .into_iter()
                 .map(|post_type| (post_type.slug.clone(), post_type))
                 .collect(),
-            taxonomies: taxonomies.into_iter().map(|taxonomy| (taxonomy.slug.clone(), taxonomy)).collect(),
+            taxonomies: taxonomies
+                .into_iter()
+                .map(|taxonomy| (taxonomy.slug.clone(), taxonomy))
+                .collect(),
             include_private,
         })
     }
@@ -282,7 +285,10 @@ pub async fn media_json(media: &Media) -> laravel::Result<Value> {
         if name != "thumbnail" {
             widths.push((size.width, url.clone()));
         }
-        sizes.insert(name.clone(), json!({ "url": url, "width": size.width, "height": size.height }));
+        sizes.insert(
+            name.clone(),
+            json!({ "url": url, "width": size.width, "height": size.height }),
+        );
     }
 
     let url = disk.url(&media.path).await?;
@@ -292,7 +298,13 @@ pub async fn media_json(media: &Media) -> laravel::Result<Value> {
     let srcset = match media.width {
         Some(width) if !widths.is_empty() => {
             widths.push((u32::try_from(width).unwrap_or_default(), url.clone()));
-            Some(widths.iter().map(|(width, url)| format!("{url} {width}w")).collect::<Vec<_>>().join(", "))
+            Some(
+                widths
+                    .iter()
+                    .map(|(width, url)| format!("{url} {width}w"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
         }
         _ => None,
     };

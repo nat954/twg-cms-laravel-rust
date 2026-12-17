@@ -6,8 +6,12 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 
 | Area | What you get |
 | --- | --- |
-| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 22 capabilities, suspension. |
+| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 23 capabilities, suspension. |
 | Pages and post types | `page` and `post` built in. Add custom post types from the admin, hierarchical or flat, each with its own URL base and API endpoint. Drafts, pending review, private, trash. |
+| Taxonomies | Categories and tags built in. Add custom taxonomies and attach them to any post types. Terms can nest, carry custom fields, and have archive paths. |
+| Revisions | Every save that changes an entry's content is kept (the newest 30 per entry) and can be restored from the editor. |
+| Scheduling | Publish with a future date and the entry goes live by itself, within 30 seconds of that time. |
+| Images | JPEG and PNG uploads get a 300 px square thumbnail and copies 480, 768, 1280 and 1920 px wide, with a ready-made `srcset`. Phone photo rotation is respected. |
 | Menus | Nested menus assigned to locations. Items point at entries (title and URL resolved when read) or custom URLs, and can carry custom fields. |
 | Custom fields | Field groups with location rules (and/or), 35 field types including repeater, flexible content, group, clone, gallery, relationship, and link. Options pages. Fields on users, menus, and menu items. Imports and exports ACF JSON. |
 | SEO | Title and description templates, per-entry overrides, robots directives, canonical URLs, Open Graph and Twitter cards, JSON-LD schema graph, breadcrumbs, `sitemap.xml`, `robots.txt`, redirects (plain and regex, with hit counts), and a content analysis score with advice. |
@@ -15,7 +19,7 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 | Speed | Responses are serialized once and held in memory, so a cached read does no database work (about 2 ms locally). ETags give `304`s, responses are compressed with Brotli or gzip, and every content write clears the cache and notifies frontends. |
 | Admin | A browser admin at `/admin` for all of the above. |
 
-Not included yet: taxonomies (categories and tags), revisions, scheduled publishing, and image resizing.
+Not included yet: resized copies of WebP, AVIF and GIF uploads (they keep only the original), and conversion to WebP or AVIF.
 
 ## Running locally
 
@@ -45,9 +49,10 @@ Everything lives under `/api/v1`. Send a token as `Authorization: Bearer twg_...
 | Request | Returns |
 | --- | --- |
 | `GET /site` | Site name, tagline, language, front page, post types, menu locations. |
-| `GET /resolve?path=/about` | Whatever lives at a path: an entry (with fields and SEO head), or a redirect. The one call a catch-all route needs. |
-| `GET /entries/{type}` | A paginated list. Filters: `page`, `per_page`, `search`, `slug`, `parent`, `author`, `include`, `exclude`, `orderby` (`date`, `modified`, `title`, `menu_order`, `id`), `order`, `meta_key` with `meta_value`. |
-| `GET /entries/{type}/{id or slug}` | One entry with its custom fields and SEO head. |
+| `GET /resolve?path=/about` | Whatever lives at a path: an entry (with fields and SEO head), a term archive, or a redirect. The one call a catch-all route needs. |
+| `GET /entries/{type}` | A paginated list. Filters: `page`, `per_page`, `search`, `slug`, `parent`, `author`, `include`, `exclude`, `orderby` (`date`, `modified`, `title`, `menu_order`, `id`), `order`, `meta_key` with `meta_value`, and `taxonomy` with `term` (slugs or IDs, comma separated; child terms are included). |
+| `GET /entries/{type}/{id or slug}` | One entry with its custom fields, terms and SEO head. |
+| `GET /terms/{taxonomy}`, `GET /terms/{taxonomy}/{id or slug}` | Terms with their fields and published entry counts. Filters: `search`, `parent`, `hide_empty`. |
 | `GET /menus`, `GET /menus/{slug or location}` | Menus with resolved links. |
 | `GET /options`, `GET /options/{page}` | Options page values. |
 | `GET /media/{id}` | One media item. |
@@ -56,7 +61,7 @@ Everything lives under `/api/v1`. Send a token as `Authorization: Bearer twg_...
 
 Add `preview=1` to see drafts, with a token whose user may read private entries.
 
-Custom field values come back ready to render: images and files as objects with a URL and dimensions, relationships as entry summaries, repeaters and flexible content as arrays.
+Custom field values come back ready to render: images and files as objects with a URL, dimensions, `sizes` and `srcset`, relationships as entry summaries, repeaters and flexible content as arrays.
 
 ### Frontend logins
 
@@ -69,7 +74,7 @@ Custom field values come back ready to render: images and files as objects with 
 
 ### Managing content over the API
 
-The admin's own API is also available at `/api/v1/admin` for tokens with the `admin` ability (logins have it). It mirrors the admin screens: `entries`, `media`, `menus`, `post-types`, `field-groups`, `options-pages`, `seo/settings`, `seo/redirects`, `users`, `roles`, `tokens`, `settings`. Run `cargo run -- route:list` for the full list.
+The admin's own API is also available at `/api/v1/admin` for tokens with the `admin` ability (logins have it). It mirrors the admin screens: `entries` (with `revisions`), `terms`, `taxonomies`, `media`, `menus`, `post-types`, `field-groups`, `options-pages`, `seo/settings`, `seo/redirects`, `users`, `roles`, `tokens`, `settings`. Run `cargo run -- route:list` for the full list.
 
 ### Keeping a frontend fresh
 
@@ -95,16 +100,16 @@ The CMS ships as one Docker image. FlyWP's nginx proxy routes a domain to any co
     docker compose --env-file .env.production up -d
     ```
 
-On each start the container runs pending migrations, makes sure the default roles and post types exist, creates the administrator from `CMS_ADMIN_EMAIL` and `CMS_ADMIN_PASSWORD` if that user does not exist, and then serves on port 8000. `/up` is the health check.
+On each start the container runs pending migrations, makes sure the default roles, post types and taxonomies exist, creates the administrator from `CMS_ADMIN_EMAIL` and `CMS_ADMIN_PASSWORD` if that user does not exist, and then serves on port 8000. `/up` is the health check.
 
 Uploads and logs live in the `storage` volume, and the database in the `database` volume. Back up both.
 
 The response cache lives inside the server process, which is what makes it fast. Run one `cms` container per site. To scale past one, put a CDN in front and purge it from the revalidation webhook.
 
-The same image runs other commands, for example a queue worker:
+The same image runs other commands, for example rebuilding image sizes after changing them:
 
 ```shell
-docker compose --env-file .env.production run --rm cms queue:work
+docker compose --env-file .env.production run --rm cms media:regenerate
 ```
 
 ## Configuration

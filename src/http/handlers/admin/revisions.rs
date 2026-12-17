@@ -10,13 +10,22 @@ use crate::models::{Entry, Revision, User};
 pub async fn index(Authenticated(user): Authenticated<User>, entry: Entry) -> laravel::Result<Json<Value>> {
     authorize_change(&user, &entry, "entries.edit_others").await?;
 
-    let revisions = Revision::query().filter(Revision::entry_id.eq(entry.id)).order_by(Revision::id.desc()).get().await?;
+    let revisions = Revision::query()
+        .filter(Revision::entry_id.eq(entry.id))
+        .order_by(Revision::id.desc())
+        .get()
+        .await?;
 
-    let authors: HashMap<u64, String> = User::find_many(revisions.iter().filter_map(|revision| revision.author_id).collect::<Vec<_>>())
-        .await?
-        .into_iter()
-        .map(|author| (author.id, author.name))
-        .collect();
+    let authors: HashMap<u64, String> = User::find_many(
+        revisions
+            .iter()
+            .filter_map(|revision| revision.author_id)
+            .collect::<Vec<_>>(),
+    )
+    .await?
+    .into_iter()
+    .map(|author| (author.id, author.name))
+    .collect();
 
     let rows: Vec<Value> = revisions
         .iter()

@@ -17,7 +17,11 @@ pub struct TermFilters {
 }
 
 /// Every term of a taxonomy, each with the number of published entries under it.
-pub async fn index(Params(taxonomy): Params<String>, Query(filters): Query<TermFilters>, request: Request) -> laravel::Result<Response> {
+pub async fn index(
+    Params(taxonomy): Params<String>,
+    Query(filters): Query<TermFilters>,
+    request: Request,
+) -> laravel::Result<Response> {
     cache::respond(&request, Some(format!("terms:{taxonomy}:{filters:?}")), async {
         let taxonomy = public_taxonomy(&taxonomy).await?;
         let mut query = Term::query().filter(Term::taxonomy.eq(&taxonomy.slug));
@@ -26,7 +30,11 @@ pub async fn index(Params(taxonomy): Params<String>, Query(filters): Query<TermF
             query = query.filter(Term::name.contains(search));
         }
         if let Some(parent) = filters.parent {
-            query = if parent == 0 { query.filter(Term::parent_id.is_null()) } else { query.filter(Term::parent_id.eq(parent)) };
+            query = if parent == 0 {
+                query.filter(Term::parent_id.is_null())
+            } else {
+                query.filter(Term::parent_id.eq(parent))
+            };
         }
 
         let presenter = Presenter::load(false).await?;
@@ -58,7 +66,11 @@ pub async fn show(Params((taxonomy, term)): Params<(String, String)>, request: R
         }
         .or_abort(404)?;
 
-        let count = terms::live_counts(&taxonomy.slug).await?.get(&term.id).copied().unwrap_or_default();
+        let count = terms::live_counts(&taxonomy.slug)
+            .await?
+            .get(&term.id)
+            .copied()
+            .unwrap_or_default();
 
         Ok(json!({ "data": terms::present(&Presenter::load(false).await?, &taxonomy, &term, count).await? }))
     })
@@ -66,5 +78,8 @@ pub async fn show(Params((taxonomy, term)): Params<(String, String)>, request: R
 }
 
 pub(crate) async fn public_taxonomy(slug: &str) -> laravel::Result<Taxonomy> {
-    Taxonomy::first_where(Taxonomy::slug.eq(slug)).await?.filter(|taxonomy| taxonomy.is_public).or_abort(404)
+    Taxonomy::first_where(Taxonomy::slug.eq(slug))
+        .await?
+        .filter(|taxonomy| taxonomy.is_public)
+        .or_abort(404)
 }

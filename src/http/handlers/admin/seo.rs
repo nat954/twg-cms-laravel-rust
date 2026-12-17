@@ -37,12 +37,9 @@ pub async fn update_settings(Valid(input): Valid<SeoSettingsInput>) -> laravel::
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Analysis {
-    #[serde(default)]
-    title: String,
-    #[serde(default)]
-    slug: String,
-    #[serde(default)]
-    content: String,
+    title: Option<String>,
+    slug: Option<String>,
+    content: Option<String>,
     #[serde(default)]
     seo: Value,
 }
@@ -51,7 +48,12 @@ pub struct Analysis {
 pub async fn analyze(Valid(input): Valid<Analysis>) -> Json<Value> {
     let seo: EntrySeo = super::submitted(&input.seo).unwrap_or_default();
 
-    Json(json!({ "data": seo::analyze(&input.title, &input.slug, &input.content, &seo) }))
+    Json(json!({ "data": seo::analyze(
+        input.title.as_deref().unwrap_or_default(),
+        input.slug.as_deref().unwrap_or_default(),
+        input.content.as_deref().unwrap_or_default(),
+        &seo,
+    ) }))
 }
 
 pub async fn redirects(Query(listing): Query<Listing>) -> laravel::Result<Json<Value>> {

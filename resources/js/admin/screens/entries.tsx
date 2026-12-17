@@ -22,7 +22,7 @@ import {
     useLoad,
 } from '../ui';
 
-const statuses = ['draft', 'pending', 'published', 'private', 'trash'];
+const statuses = ['draft', 'pending', 'scheduled', 'published', 'private', 'trash'];
 const tones: Record<string, 'zinc' | 'green' | 'amber' | 'red'> = {
     published: 'green',
     pending: 'amber',
@@ -134,11 +134,14 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
     );
     const [groups, setGroups] = useState<Json[]>([]);
     const [analysis, setAnalysis] = useState<Json>(null);
+    const [terms, setTerms] = useState<Record<string, number[]>>({});
+    const [saves, setSaves] = useState(0);
     const { run, busy } = useAction();
 
     useEffect(() => {
         if (loaded) {
             setEntry(loaded.data);
+            setTerms(loaded.terms ?? {});
             setGroups(loaded.field_groups);
             setAnalysis(loaded.seo_analysis);
         }
@@ -191,6 +194,8 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
     const seo = entry.seo ?? {};
     const setSeo = (patch: Json) => set({ seo: { ...seo, ...patch } });
     const mayPublish = allows(session, 'entries.publish');
+    const taxonomies = session.taxonomies.filter((taxonomy) => taxonomy.post_types.includes(type.slug));
+    const inFuture = entry.published_at && new Date(entry.published_at) > new Date();
 
     const save = (status?: string) =>
         run(async () => {
@@ -206,11 +211,14 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                 menu_order: Number(entry.menu_order ?? 0),
                 fields: entry.fields ?? {},
                 seo,
+                terms,
+                published_at: entry.published_at ?? null,
             };
 
             if (id) {
                 const saved = await api('PUT', `/entries/${id}`, body);
                 setEntry(saved.data);
+                setSaves((count) => count + 1);
             } else {
                 const created = await api('POST', '/entries', { ...body, post_type: type.slug });
                 router.visit(`/admin/entries/${type.slug}/${created.data.id}`);
@@ -245,9 +253,9 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                         <Button disabled={busy} onClick={() => void save()}>
                             Save
                         </Button>
-                        {mayPublish && entry.status !== 'published' && (
+                        {mayPublish && entry.status !== 'published' && !(inFuture && entry.status === 'scheduled') && (
                             <Button variant="primary" disabled={busy} onClick={() => void save('published')}>
-                                Publish
+                                {inFuture ? 'Schedule' : 'Publish'}
                             </Button>
                         )}
                     </>
@@ -359,7 +367,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                                     <option
                                         key={option}
                                         value={option}
-                                        disabled={!mayPublish && (option === 'published' || option === 'private')}
+                                        disabled={!mayPublish && ['published', 'private', 'scheduled'].includes(option)}
                                     >
                                         {option}
                                     </option>
@@ -369,9 +377,26 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                         <Labeled label="Slug" hint="Leave blank to make one from the title.">
                             <Input value={entry.slug ?? ''} onChange={(event) => set({ slug: event.target.value })} />
                         </Labeled>
-                        {entry.published_at && (
-                            <p className="text-xs text-zinc-500">Published {formatDate(entry.published_at)}</p>
-                        )}
+                        <Labeled
+                            label="Publish on"
+                            hint={
+                                inFuture
+                                    ? `Goes live ${formatDate(entry.published_at)}.`
+                                    : 'Set a future date and time to schedule. Leave blank to publish right away.'
+                            }
+                        >
+                            <Input
+                                type="datetime-local"
+                                value={localDateTime(entry.published_at)}
+                                onChange={(event) =>
+                                    set({
+                                        published_at: event.target.value
+                                            ? new Date(event.target.value).toISOString()
+                                            : null,
+                                    })
+                                }
+                            />
+                        </Labeled>
                         {id && (
                             <div className="flex gap-2">
                                 {entry.status !== 'trash' && (
@@ -385,6 +410,15 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                             </div>
                         )}
                     </Card>
+                    {taxonomies.map((taxonomy) => (
+                        <Card key={taxonomy.slug} title={taxonomy.name}>
+                            <TermPicker
+                                taxonomy={taxonomy}
+                                chosen={terms[taxonomy.slug] ?? []}
+                                onChange={(ids) => setTerms({ ...terms, [taxonomy.slug]: ids })}
+                            />
+                        </Card>
+                    ))}
                     <Card title="Attributes">
                         {type.hierarchical && (
                             <Labeled label="Parent">
@@ -423,6 +457,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                         />
                     </Card>
                     {side.map(groupCard)}
+                    {id && <Revisions key={saves} entryId={id} onRestored={(restored) => setEntry(restored)} />}
                 </div>
             </div>
         </div>
@@ -431,4 +466,126 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
 
 function Score({ score }: { score: number }) {
     return <Badge tone={score >= 80 ? 'green' : score >= 50 ? 'amber' : 'red'}>SEO score {score}/100</Badge>;
+}
+
+/** An ISO time as the value a `datetime-local` input expects, in the browser's time zone. */
+function localDateTime(value?: string | null): string {
+    if (!value) {
+        return '';
+    }
+
+    const date = new Date(value);
+
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+function TermPicker({
+    taxonomy,
+    chosen,
+    onChange,
+}: {
+    taxonomy: Json;
+    chosen: number[];
+    onChange: (ids: number[]) => void;
+}) {
+    const session = useSession();
+    const { data, error, reload } = useLoad(`/terms?taxonomy=${taxonomy.slug}&per_page=200`);
+    const [name, setName] = useState('');
+    const { run, busy } = useAction();
+
+    if (!data) {
+        return <Loading error={error} />;
+    }
+
+    const all: Json[] = data.data;
+    const depth = (term: Json): number => {
+        const parent = all.find((candidate) => candidate.id === term.parent_id);
+
+        return parent && parent.id !== term.id ? Math.min(depth(parent) + 1, 5) : 0;
+    };
+    const trail = (term: Json): string => {
+        const parent = all.find((candidate) => candidate.id === term.parent_id);
+
+        return parent && parent.id !== term.id ? `${trail(parent)} ${term.name}` : term.name;
+    };
+    const ordered = [...all].sort((left, right) => trail(left).localeCompare(trail(right)));
+
+    const add = () =>
+        run(async () => {
+            const created = await api('POST', '/terms', { taxonomy: taxonomy.slug, name });
+            onChange([...chosen, created.data.id]);
+            setName('');
+            reload();
+        });
+
+    return (
+        <>
+            <div className="flex max-h-56 flex-col gap-2 overflow-y-auto">
+                {ordered.map((term) => (
+                    <div key={term.id} style={{ paddingInlineStart: `${depth(term)}rem` }}>
+                        <Checkbox
+                            label={term.name}
+                            checked={chosen.includes(term.id)}
+                            onChange={(on) =>
+                                onChange(on ? [...chosen, term.id] : chosen.filter((item) => item !== term.id))
+                            }
+                        />
+                    </div>
+                ))}
+                {all.length === 0 && <p className="text-sm text-zinc-500">None yet.</p>}
+            </div>
+            {allows(session, 'terms.manage') && (
+                <div className="flex gap-2">
+                    <Input
+                        placeholder={`New ${taxonomy.singular_name.toLowerCase()}`}
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                    />
+                    <Button disabled={busy || !name.trim()} onClick={() => void add()}>
+                        Add
+                    </Button>
+                </div>
+            )}
+        </>
+    );
+}
+
+function Revisions({ entryId, onRestored }: { entryId: number; onRestored: (entry: Json) => void }) {
+    const { data, reload } = useLoad(`/entries/${entryId}/revisions`);
+    const { run, busy } = useAction();
+
+    if (!data || data.data.length < 2) {
+        return null;
+    }
+
+    const restore = (revision: Json) => {
+        if (window.confirm(`Restore the version from ${formatDate(revision.created_at)}?`)) {
+            void run(async () => {
+                onRestored((await api('POST', `/revisions/${revision.id}/restoration`)).data);
+                reload();
+            }, 'Restored.');
+        }
+    };
+
+    return (
+        <Card title="Revisions">
+            <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto text-sm">
+                {data.data.map((revision: Json, index: number) => (
+                    <li key={revision.id} className="flex items-center justify-between gap-2">
+                        <span className="min-w-0">
+                            <span className="block truncate">{formatDate(revision.created_at)}</span>
+                            <span className="block truncate text-xs text-zinc-500">{revision.author ?? 'Unknown'}</span>
+                        </span>
+                        {index === 0 ? (
+                            <Badge>Current</Badge>
+                        ) : (
+                            <Button disabled={busy} onClick={() => restore(revision)}>
+                                Restore
+                            </Button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </Card>
+    );
 }

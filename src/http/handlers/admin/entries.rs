@@ -6,12 +6,12 @@ use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
 use super::{Listing, reject_invalid_fields};
-use crate::cms::{access, revisions, schedule, terms};
 use crate::cms::content::{self, Presenter, Schema, entry_location, unique_slug};
 use crate::cms::fields::{self, FieldErrors};
 use crate::cms::location::{Location, Target};
 use crate::cms::seo::{self, EntrySeo};
 use crate::cms::settings::General;
+use crate::cms::{access, revisions, schedule, terms};
 use crate::models::{Entry, EntryStatus, Media, PostType, User};
 
 #[laravel::query]
@@ -387,7 +387,10 @@ pub(super) async fn authorize_change(user: &User, entry: &Entry, capability: &st
 
 /// Without the right to publish, a request to publish becomes a request for review.
 async fn permitted_status(user: &User, wanted: EntryStatus) -> laravel::Result<EntryStatus> {
-    let publishes = matches!(wanted, EntryStatus::Published | EntryStatus::Private | EntryStatus::Scheduled);
+    let publishes = matches!(
+        wanted,
+        EntryStatus::Published | EntryStatus::Private | EntryStatus::Scheduled
+    );
 
     if publishes && !access::can(user, "entries.publish").await? {
         return Ok(EntryStatus::Pending);

@@ -96,7 +96,9 @@ pub async fn index(
         }
 
         if let (Some(taxonomy), Some(wanted)) = (&filters.taxonomy, &filters.term) {
-            let filed = db::table("entry_terms").select(["entry_id"]).filter(col("term_id").is_in(term_ids(taxonomy, wanted).await?));
+            let filed = db::table("entry_terms")
+                .select(["entry_id"])
+                .filter(col("term_id").is_in(term_ids(taxonomy, wanted).await?));
 
             query = query.filter(Entry::id.is_in(filed));
         }
@@ -198,8 +200,11 @@ async fn term_ids(taxonomy: &str, wanted: &str) -> laravel::Result<Vec<u64>> {
     let mut checked = 0;
     while checked < ids.len() {
         let parent = ids[checked];
-        let children: Vec<u64> =
-            terms.iter().filter(|term| term.parent_id == Some(parent) && !ids.contains(&term.id)).map(|term| term.id).collect();
+        let children: Vec<u64> = terms
+            .iter()
+            .filter(|term| term.parent_id == Some(parent) && !ids.contains(&term.id))
+            .map(|term| term.id)
+            .collect();
         ids.extend(children);
         checked += 1;
     }

@@ -12,7 +12,16 @@ import {
 } from '../../admin/screens/content';
 import { Entries, EntryEditor } from '../../admin/screens/entries';
 import { FieldGroupEditor, FieldGroups } from '../../admin/screens/field_groups';
-import { ApiKeys, OptionsPages, PostTypes, Redirects, Roles, Users } from '../../admin/screens/resources';
+import {
+    ApiKeys,
+    OptionsPages,
+    PostTypes,
+    Redirects,
+    Roles,
+    Taxonomies,
+    Terms,
+    Users,
+} from '../../admin/screens/resources';
 import { allows, SessionContext, type Session } from '../../admin/session';
 import { Loading, ToastProvider, useLoad } from '../../admin/ui';
 
@@ -72,6 +81,11 @@ function Shell({ session }: { session: Session }) {
                     href: `/admin/entries/${type.slug}`,
                     needs: 'entries.view',
                 })),
+                ...session.taxonomies.map((taxonomy) => ({
+                    label: taxonomy.name,
+                    href: `/admin/terms/${taxonomy.slug}`,
+                    needs: 'entries.view',
+                })),
                 { label: 'Media', href: '/admin/media', needs: 'media.view' },
                 { label: 'Menus', href: '/admin/menus', needs: 'menus.manage' },
                 ...session.options_pages.map((page) => ({
@@ -86,6 +100,7 @@ function Shell({ session }: { session: Session }) {
             [
                 { label: 'Field groups', href: '/admin/field-groups', needs: 'fields.manage' },
                 { label: 'Post types', href: '/admin/post-types', needs: 'post_types.manage' },
+                { label: 'Taxonomies', href: '/admin/taxonomies', needs: 'post_types.manage' },
                 { label: 'Options pages', href: '/admin/options-pages', needs: 'fields.manage' },
             ],
         ],
@@ -203,6 +218,13 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
             return first ? <FieldGroupEditor id={first === 'new' ? null : Number(first)} /> : <FieldGroups />;
         case 'post-types':
             return <PostTypes />;
+        case 'taxonomies':
+            return <Taxonomies />;
+        case 'terms': {
+            const taxonomy = session.taxonomies.find((candidate) => candidate.slug === first);
+
+            return taxonomy ? <Terms taxonomy={taxonomy} /> : <NotFound />;
+        }
         case 'options-pages':
             return <OptionsPages />;
         case 'seo':

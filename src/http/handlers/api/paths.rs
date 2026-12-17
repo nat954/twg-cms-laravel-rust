@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use super::entries::{detailed, visible};
 use super::previewing;
 use crate::cms::content::{Presenter, normalize_path};
-use crate::cms::{cache, terms};
 use crate::cms::settings::General;
+use crate::cms::{cache, terms};
 use crate::models::{Entry, Redirect, Term, User};
 
 #[laravel::query]
@@ -64,16 +64,28 @@ async fn term_at(path: &str) -> laravel::Result<Option<Value>> {
     };
 
     let presenter = Presenter::load(false).await?;
-    let Some(taxonomy) = presenter.taxonomies.values().find(|taxonomy| taxonomy.is_public && taxonomy.base_path() == base) else {
+    let Some(taxonomy) = presenter
+        .taxonomies
+        .values()
+        .find(|taxonomy| taxonomy.is_public && taxonomy.base_path() == base)
+    else {
         return Ok(None);
     };
 
-    let term = Term::query().filter(Term::taxonomy.eq(&taxonomy.slug)).filter(Term::slug.eq(slug)).first().await?;
+    let term = Term::query()
+        .filter(Term::taxonomy.eq(&taxonomy.slug))
+        .filter(Term::slug.eq(slug))
+        .first()
+        .await?;
     let Some(term) = term else {
         return Ok(None);
     };
 
-    let count = terms::live_counts(&taxonomy.slug).await?.get(&term.id).copied().unwrap_or_default();
+    let count = terms::live_counts(&taxonomy.slug)
+        .await?
+        .get(&term.id)
+        .copied()
+        .unwrap_or_default();
 
     Ok(Some(terms::present(&presenter, taxonomy, &term, count).await?))
 }

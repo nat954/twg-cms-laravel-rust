@@ -34,7 +34,11 @@ pub async fn sync(entry_id: u64, post_type: &str, submitted: &Value) -> laravel:
         ids.sort_unstable();
         ids.dedup();
 
-        let found = Term::query().filter(Term::taxonomy.eq(&slug)).filter(Term::id.is_in(ids.clone())).count().await?;
+        let found = Term::query()
+            .filter(Term::taxonomy.eq(&slug))
+            .filter(Term::id.is_in(ids.clone()))
+            .count()
+            .await?;
 
         if found != ids.len() as u64 {
             invalid!(terms => format!("Some of those terms are not in `{slug}`."));
@@ -42,7 +46,13 @@ pub async fn sync(entry_id: u64, post_type: &str, submitted: &Value) -> laravel:
 
         db::table("entry_terms")
             .filter(col("entry_id").eq(entry_id))
-            .filter(col("term_id").is_in(db::table("terms").select(["id"]).filter(col("taxonomy").eq(slug.as_str()))))
+            .filter(
+                col("term_id").is_in(
+                    db::table("terms")
+                        .select(["id"])
+                        .filter(col("taxonomy").eq(slug.as_str())),
+                ),
+            )
             .delete()
             .await?;
 
@@ -62,7 +72,11 @@ pub async fn of_entries(entry_ids: &[u64]) -> laravel::Result<HashMap<u64, Vec<T
         return Ok(filed);
     }
 
-    let links = EntryTerm::query().filter(EntryTerm::entry_id.is_in(entry_ids.to_vec())).order_by(EntryTerm::id).get().await?;
+    let links = EntryTerm::query()
+        .filter(EntryTerm::entry_id.is_in(entry_ids.to_vec()))
+        .order_by(EntryTerm::id)
+        .get()
+        .await?;
 
     if links.is_empty() {
         return Ok(filed);
@@ -146,7 +160,11 @@ pub async fn present(presenter: &Presenter, taxonomy: &Taxonomy, term: &Term, co
 }
 
 pub fn location(taxonomy: &str) -> Location<'_> {
-    Location { target: Target::Term, taxonomy: Some(taxonomy), ..Location::default() }
+    Location {
+        target: Target::Term,
+        taxonomy: Some(taxonomy),
+        ..Location::default()
+    }
 }
 
 /// Groups terms by taxonomy for an entry's API output.
@@ -171,13 +189,22 @@ pub fn grouped(terms: &[Term], taxonomies: &HashMap<String, Taxonomy>) -> Map<St
 pub async fn archives(presenter: &Presenter) -> laravel::Result<Vec<(String, String)>> {
     let mut archives = Vec::new();
 
-    let mut taxonomies: Vec<&Taxonomy> = presenter.taxonomies.values().filter(|taxonomy| taxonomy.is_public).collect();
+    let mut taxonomies: Vec<&Taxonomy> = presenter
+        .taxonomies
+        .values()
+        .filter(|taxonomy| taxonomy.is_public)
+        .collect();
     taxonomies.sort_by_key(|taxonomy| taxonomy.id);
 
     for taxonomy in taxonomies {
         let counts = live_counts(&taxonomy.slug).await?;
 
-        for term in Term::query().filter(Term::taxonomy.eq(&taxonomy.slug)).order_by(Term::id).get().await? {
+        for term in Term::query()
+            .filter(Term::taxonomy.eq(&taxonomy.slug))
+            .order_by(Term::id)
+            .get()
+            .await?
+        {
             if counts.contains_key(&term.id) {
                 archives.push((taxonomy.slug.clone(), path(taxonomy, &term)));
             }

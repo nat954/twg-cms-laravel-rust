@@ -8,7 +8,11 @@ use crate::cms::content;
 use crate::models::{PostType, Taxonomy, Term};
 
 pub async fn index() -> laravel::Result<Json<Value>> {
-    let taxonomies = Taxonomy::query().order_by(Taxonomy::menu_position).order_by(Taxonomy::id).get().await?;
+    let taxonomies = Taxonomy::query()
+        .order_by(Taxonomy::menu_position)
+        .order_by(Taxonomy::id)
+        .get()
+        .await?;
 
     Ok(Json(json!({ "data": taxonomies })))
 }
@@ -94,7 +98,10 @@ pub async fn destroy(taxonomy: Taxonomy) -> laravel::Result<NoContent> {
 }
 
 async fn known_post_types(slugs: &[String]) -> laravel::Result<()> {
-    let known = PostType::query().filter(PostType::slug.is_in(slugs.to_vec())).count().await?;
+    let known = PostType::query()
+        .filter(PostType::slug.is_in(slugs.to_vec()))
+        .count()
+        .await?;
 
     if known != slugs.len() as u64 {
         invalid!(post_types => "Choose post types that exist.");

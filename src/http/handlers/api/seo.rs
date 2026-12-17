@@ -1,10 +1,10 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::cms::{cache, terms};
 use crate::cms::content::Presenter;
 use crate::cms::seo::{self, SeoSettings};
 use crate::cms::settings::absolute_url;
+use crate::cms::{cache, terms};
 use crate::models::{Entry, EntryStatus, Redirect, Setting};
 
 /// Every indexable URL, for a frontend that renders its own sitemap.

@@ -190,6 +190,14 @@ export function MediaLibrary() {
             {editing && (
                 <Modal title={editing.filename} onClose={() => setEditing(null)}>
                     <code className="text-xs break-all text-zinc-600 select-all">{editing.url}</code>
+                    {Object.keys(editing.sizes ?? {}).length > 0 && (
+                        <p className="text-xs text-zinc-500">
+                            Sizes:{' '}
+                            {Object.entries<Json>(editing.sizes)
+                                .map(([name, size]) => `${name} ${size.width}×${size.height}`)
+                                .join(', ')}
+                        </p>
+                    )}
                     <Labeled label="Alt text">
                         <Input
                             value={editing.alt ?? ''}

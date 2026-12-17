@@ -224,7 +224,7 @@ async fn content_analysis_scores_a_draft(app: Application) -> laravel::Result<()
     let weak = app
         .post("/api/v1/admin/seo/analyze")
         .token(&token)
-        .json(json!({ "title": "Hello", "slug": "hello", "content": "<p>Short.</p>" }))
+        .json(json!({ "title": "Hello", "slug": "", "content": "<p>Short.</p>" }))
         .await
         .assert_ok()
         .json()["data"]["score"]

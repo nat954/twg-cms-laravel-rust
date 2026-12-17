@@ -36,7 +36,11 @@ pub async fn record(entry: &Entry, author_id: Option<u64>) -> laravel::Result<Re
         .await?;
 
     if let Some(oldest_kept) = oldest_kept {
-        Revision::query().filter(Revision::entry_id.eq(entry.id)).filter(Revision::id.lt(oldest_kept.id)).delete().await?;
+        Revision::query()
+            .filter(Revision::entry_id.eq(entry.id))
+            .filter(Revision::id.lt(oldest_kept.id))
+            .delete()
+            .await?;
     }
 
     Ok(revision)

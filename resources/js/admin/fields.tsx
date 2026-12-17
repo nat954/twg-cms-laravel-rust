@@ -575,7 +575,12 @@ export function MediaPicker({
 export function MediaThumb({ media }: { media: Json }) {
     if (media?.mime_type?.startsWith('image/')) {
         return (
-            <img src={media.url} alt={media.alt ?? ''} loading="lazy" className="aspect-square w-full object-cover" />
+            <img
+                src={media.sizes?.thumbnail?.url ?? media.url}
+                alt={media.alt ?? ''}
+                loading="lazy"
+                className="aspect-square w-full object-cover"
+            />
         );
     }
 

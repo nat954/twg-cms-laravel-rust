@@ -100,7 +100,11 @@ pub async fn store(
 
     let now = laravel::now();
     let directory = format!("media/{}/{:02}", now.year(), now.month());
-    let original = if images::resizable(&mime_type) { tokio::fs::read(upload.file.path()).await? } else { Vec::new() };
+    let original = if images::resizable(&mime_type) {
+        tokio::fs::read(upload.file.path()).await?
+    } else {
+        Vec::new()
+    };
     let path = upload.file.store(&directory).disk("public").await?;
     let sizes = images::generate("public", &path, &mime_type, original).await?;
 

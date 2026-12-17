@@ -6,6 +6,7 @@ export interface Session {
     capabilities: string[];
     all_capabilities: { name: string; description: string }[];
     post_types: Json[];
+    taxonomies: Json[];
     options_pages: Json[];
     general: Json;
     reload: () => void;

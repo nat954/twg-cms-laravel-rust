@@ -41,7 +41,11 @@ pub async fn show(request: Request) -> laravel::Result<Response> {
             .collect();
         post_types.sort_by_key(|post_type| (post_type.menu_position, post_type.id));
 
-        let mut taxonomies: Vec<_> = presenter.taxonomies.values().filter(|taxonomy| taxonomy.is_public).collect();
+        let mut taxonomies: Vec<_> = presenter
+            .taxonomies
+            .values()
+            .filter(|taxonomy| taxonomy.is_public)
+            .collect();
         taxonomies.sort_by_key(|taxonomy| (taxonomy.menu_position, taxonomy.id));
 
         Ok(json!({

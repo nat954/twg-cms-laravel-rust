@@ -26,7 +26,12 @@ pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<TermFil
     }
 
     let total = query.clone().count().await?;
-    let terms = query.order_by(Term::name).limit(u64::from(listing.per_page)).offset(listing.offset()).get().await?;
+    let terms = query
+        .order_by(Term::name)
+        .limit(u64::from(listing.per_page))
+        .offset(listing.offset())
+        .get()
+        .await?;
 
     let filed: Vec<u64> = db::table("entry_terms")
         .filter(col("term_id").is_in(terms.iter().map(|term| term.id).collect::<Vec<_>>()))
@@ -48,7 +53,9 @@ pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<TermFil
 
     let definitions = Schema::load().await?.fields_for(&terms::location(&filters.taxonomy));
 
-    Ok(Json(json!({ "data": rows, "meta": listing.meta(total), "field_definitions": definitions })))
+    Ok(Json(
+        json!({ "data": rows, "meta": listing.meta(total), "field_definitions": definitions }),
+    ))
 }
 
 #[laravel::input]
@@ -93,7 +100,12 @@ pub async fn store(Valid(input): Valid<TermInput>) -> laravel::Result<(StatusCod
 }
 
 pub async fn update(mut term: Term, Valid(input): Valid<TermInput>) -> laravel::Result<Json<Value>> {
-    let slug = free_slug(&term.taxonomy, input.slug.as_deref().unwrap_or(&input.name), Some(term.id)).await?;
+    let slug = free_slug(
+        &term.taxonomy,
+        input.slug.as_deref().unwrap_or(&input.name),
+        Some(term.id),
+    )
+    .await?;
     let parent_id = parent_in(&term.taxonomy, input.parent_id, Some(term.id)).await?;
     let fields = field_values(&term.taxonomy, &input.fields).await?;
 
@@ -147,7 +159,9 @@ async fn parent_in(taxonomy: &str, parent_id: Option<u64>, term_id: Option<u64>)
         return Ok(None);
     };
 
-    let parent = Term::find(parent_id).await?.filter(|parent| parent.taxonomy == taxonomy && Some(parent.id) != term_id);
+    let parent = Term::find(parent_id)
+        .await?
+        .filter(|parent| parent.taxonomy == taxonomy && Some(parent.id) != term_id);
 
     if parent.is_none() {
         invalid!(parent_id => "The parent must be another term of the same taxonomy.");

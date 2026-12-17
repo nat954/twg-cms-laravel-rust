@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session, settings,
-    taxonomies, terms, tokens, users,
+    entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session,
+    settings, taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -35,7 +35,9 @@ pub fn routes(route: &mut Router) {
 
             route.get("/entries/{entry}/revisions", revisions::index);
             route.get("/revisions/{revision}", revisions::show);
-            route.post("/revisions/{revision}/restoration", restorations::store).middleware(can("entries.edit"));
+            route
+                .post("/revisions/{revision}/restoration", restorations::store)
+                .middleware(can("entries.edit"));
 
             route.get("/terms", terms::index);
             route.middleware(can("terms.manage")).group(|route| {

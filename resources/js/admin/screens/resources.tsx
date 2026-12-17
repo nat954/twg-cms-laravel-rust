@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import type { Json } from '../api';
 import { allows, useSession } from '../session';
-import { Badge, Card, formatDate } from '../ui';
+import { Badge, Card, formatDate, Loading, useLoad } from '../ui';
 import { Crud } from './crud';
 
 export function PostTypes() {
@@ -314,6 +314,121 @@ export function ApiKeys() {
                     hint: 'Leave blank for a key that never expires.',
                 },
             ]}
+        />
+    );
+}
+
+export function Taxonomies() {
+    const session = useSession();
+
+    return (
+        <Crud
+            title="Taxonomies"
+            description="Ways of grouping entries, such as categories and tags. Each gets its own terms screen and API endpoint."
+            path="/taxonomies"
+            idKey="slug"
+            onSaved={session.reload}
+            canDelete={(row) => !row.is_system}
+            columns={[
+                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                { label: 'Used by', render: (row) => row.post_types.join(', ') },
+                { label: 'API', render: (row) => <code className="text-xs">/api/v1/terms/{row.slug}</code> },
+            ]}
+            fields={[
+                { name: 'name', label: 'Plural name', required: true },
+                { name: 'singular_name', label: 'Singular name', required: true },
+                {
+                    name: 'slug',
+                    label: 'Slug',
+                    required: true,
+                    onlyNew: true,
+                    hint: 'Lowercase letters, numbers, dashes. Cannot change later.',
+                },
+                {
+                    name: 'rewrite_slug',
+                    label: 'URL base',
+                    hint: 'Term archives live under /{base}/{term}. Defaults to the slug.',
+                },
+                {
+                    name: 'post_types',
+                    label: 'Post types',
+                    kind: 'checks',
+                    options: session.post_types.map((type) => ({ value: type.slug, label: type.name })),
+                },
+                {
+                    name: 'hierarchical',
+                    label: 'Hierarchical (terms can have parents, like categories)',
+                    kind: 'checkbox',
+                },
+                {
+                    name: 'is_public',
+                    label: 'Public (served by the content API and sitemap)',
+                    kind: 'checkbox',
+                    initial: true,
+                },
+                { name: 'menu_position', label: 'Menu position', kind: 'number', initial: 10 },
+            ]}
+            toBody={(values) => ({ ...values, menu_position: values.menu_position ?? 0 })}
+        />
+    );
+}
+
+export function Terms({ taxonomy }: { taxonomy: Json }) {
+    const session = useSession();
+    const manage = allows(session, 'terms.manage');
+    const all = useLoad(`/terms?taxonomy=${taxonomy.slug}&per_page=200`);
+
+    if (!all.data) {
+        return <Loading error={all.error} />;
+    }
+
+    const name = (id: number) => all.data.data.find((term: Json) => term.id === id)?.name ?? '';
+
+    return (
+        <Crud
+            title={taxonomy.name}
+            description={taxonomy.description}
+            path="/terms"
+            params={{ taxonomy: taxonomy.slug }}
+            searchable
+            canEdit={manage}
+            canDelete={() => manage}
+            newLabel={`Add ${taxonomy.singular_name.toLowerCase()}`}
+            onSaved={all.reload}
+            columns={[
+                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                ...(taxonomy.hierarchical
+                    ? [{ label: 'Parent', render: (row: Json) => (row.parent_id ? name(row.parent_id) : '') }]
+                    : []),
+                { label: 'Entries', render: (row) => row.count },
+            ]}
+            fields={[
+                { name: 'name', label: 'Name', required: true },
+                { name: 'slug', label: 'Slug', hint: 'Leave blank to make one from the name.' },
+                ...(taxonomy.hierarchical
+                    ? [
+                          {
+                              name: 'parent_id',
+                              label: 'Parent',
+                              kind: 'select' as const,
+                              options: all.data.data.map((term: Json) => ({
+                                  value: String(term.id),
+                                  label: term.name,
+                              })),
+                          },
+                      ]
+                    : []),
+                { name: 'description', label: 'Description', kind: 'textarea' },
+            ]}
+            toBody={(values, editing) => ({
+                ...values,
+                taxonomy: taxonomy.slug,
+                slug: values.slug && values.slug !== editing?.slug ? values.slug : (editing?.slug ?? values.slug),
+                parent_id: values.parent_id ? Number(values.parent_id) : null,
+                fields: values.fields ?? editing?.fields ?? {},
+            })}
         />
     );
 }
