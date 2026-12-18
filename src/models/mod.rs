@@ -1,3 +1,4 @@
+mod agent_conversation;
 mod api_token;
 mod entry;
 mod field_group;
@@ -13,6 +14,7 @@ mod site;
 mod taxonomy;
 mod user;
 
+pub use agent_conversation::{AgentConversation, ToolCall, ToolResult, Turn};
 pub use api_token::{ApiToken, TokenKind};
 pub use entry::{Entry, EntryStatus};
 pub use field_group::FieldGroup;
