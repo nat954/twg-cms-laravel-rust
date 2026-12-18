@@ -89,7 +89,7 @@ pub fn summary(file: &AgentFile) -> Value {
 pub fn readable_size(bytes: i64) -> String {
     match bytes {
         ..1024 => format!("{bytes} bytes"),
-        ..1_048_576 => format!("{} KB", bytes / 1024),
+        1024..1_048_576 => format!("{} KB", bytes / 1024),
         _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
     }
 }

@@ -6,7 +6,7 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 
 | Area | What you get |
 | --- | --- |
-| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 23 capabilities, suspension. |
+| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 24 capabilities, suspension. |
 | Pages and post types | `page` and `post` built in. Add custom post types from the admin, hierarchical or flat, each with its own URL base and API endpoint. Drafts, pending review, private, trash. |
 | Taxonomies | Categories and tags built in. Add custom taxonomies and attach them to any post types. Terms can nest and carry custom fields, edited on their own page. Each taxonomy chooses whether its terms have public pages and sets their permalink, such as `/topics/{parents}/{term}` or `/{term}`. |
 | Revisions | Every save that changes an entry's content is kept (the newest 30 per entry) and can be restored from the editor. |
@@ -18,6 +18,7 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 | API | Bearer tokens for frontend logins and API keys with scoped abilities. Token hashes only are stored. Login is rate limited. |
 | Speed | Responses are serialized once and held in memory, so a cached read does no database work (about 2 ms locally). ETags give `304`s, responses are compressed with Brotli or gzip, and every content write clears the cache and notifies frontends. |
 | Admin | A browser admin at `/admin` for all of the above. |
+| AI assistant | An assistant on the dashboard that works the admin for you by text, voice, or handed-over files, with your choice of model provider. The same tools are open to Claude Code and other MCP clients. |
 
 Not included yet: resized copies of WebP, AVIF and GIF uploads (they keep only the original), and conversion to WebP or AVIF.
 
@@ -114,6 +115,31 @@ Pick whichever fits the frontend:
 - **Event stream.** Hold `GET /api/v1/events` open and react to `content.changed`.
 - **WebSockets.** Set `CMS_BROADCAST=true` and `BROADCAST_CONNECTION=reverb` to also publish on the public `cms` channel for Laravel Echo. This needs a Reverb server and a queue worker.
 - **ETags.** Every response carries one, so a conditional request costs a `304`.
+
+## The AI assistant
+
+The dashboard has an assistant that does what you ask of it: "create a post type for team members with a photo field", "draft an About page", "which entries are still drafts?". It works through the management API as the signed-in user, so it can do what that person can do in the admin and nothing more. On other screens it opens from the Assistant button in the header.
+
+- **Who can use it.** People whose role has the "Use the AI assistant" capability (`agent.use`). Administrators have it.
+- **Setting it up.** Under AI assistant in the admin, choose a provider and paste its API key. Keys are stored encrypted and never shown again. The providers are Anthropic (Claude), OpenAI, Google Gemini, xAI, Mistral, Groq, DeepSeek, OpenRouter, Ollama on your own machine, Ollama Cloud, and any server that speaks the OpenAI chat API.
+- **Ollama.** Local Ollama needs no key. When the CMS runs in Docker and Ollama runs on the same computer, set the address to `http://host.docker.internal:11434`. Pick a model that supports tools.
+- **Voice.** The microphone button turns speech into text for you to check and send. It uses the browser's own speech recognition, or OpenAI, Groq, or Mistral transcription if you choose one in the settings.
+- **Files.** Attach or drop files onto the assistant: images and other media, CSV and other text files, and zip archives, which are unpacked on the server. The assistant can read text files and add media to the library. Files wait for a week on the private disk, and one file can be up to 64 MB (an upload up to 512 MB).
+- **Deleting.** Anything that deletes waits for you to allow it, unless you turn that off in the settings.
+
+### Connecting your own AI tools over MCP
+
+Claude Code and other MCP clients can use the same tools from anywhere. Each person creates a key on the API keys screen with the "Connect AI tools over MCP" ability; the key works with that person's permissions and needs the `agent.use` capability.
+
+```sh
+claude mcp add --transport http twg-cms https://cms.example.com/api/mcp --header "Authorization: Bearer twg_..."
+```
+
+The server is at `POST /api/mcp` (Streamable HTTP, answering with JSON). To give a connected tool files, send each one to `/api/mcp/files` with the same key. A zip is unpacked on the server, and the tool then finds the files with `list_files`, reads them with `read_file`, and puts media in the library with `add_files_to_media`.
+
+```sh
+curl -H "Authorization: Bearer twg_..." -F file=@photos.zip https://cms.example.com/api/mcp/files
+```
 
 ## Many sites on one install
 
