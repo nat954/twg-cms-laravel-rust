@@ -84,7 +84,7 @@ pub async fn show(Params((taxonomy, term)): Params<(String, String)>, request: R
             .copied()
             .unwrap_or_default();
 
-        Ok(json!({ "data": terms::present(&Presenter::load(false).await?, &taxonomy, &term, count).await? }))
+        Ok(json!({ "data": terms::present_page(&Presenter::load(false).await?, &taxonomy, &term, count).await? }))
     })
     .await
 }

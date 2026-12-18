@@ -3,7 +3,6 @@ use serde_json::json;
 
 use crate::cms::content::Presenter;
 use crate::cms::seo::{self, SeoSettings};
-use crate::cms::settings::absolute_url;
 use crate::cms::{cache, terms};
 use crate::models::{Entry, EntryStatus, Redirect, Setting};
 
@@ -28,13 +27,13 @@ pub async fn sitemap(request: Request) -> laravel::Result<Response> {
             .map(|entry| {
                 let path = presenter.public_path(entry);
 
-                json!({ "type": entry.post_type, "url": absolute_url(&path), "path": path, "updated_at": entry.updated_at })
+                json!({ "type": entry.post_type, "url": settings.url(&path), "path": path, "updated_at": entry.updated_at })
             })
             .collect();
 
-        if !settings.noindex_site {
-            for (taxonomy, path) in terms::archives(&presenter).await? {
-                urls.push(json!({ "type": taxonomy, "url": absolute_url(&path), "path": path, "updated_at": null }));
+        for (taxonomy, path) in terms::archives(&presenter).await? {
+            if settings.lists_taxonomy(&taxonomy) {
+                urls.push(json!({ "type": taxonomy, "url": settings.url(&path), "path": path, "updated_at": null }));
             }
         }
 

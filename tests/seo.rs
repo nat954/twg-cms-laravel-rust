@@ -1,3 +1,4 @@
+use app::cms::seo::on_host_form;
 use app::models::User;
 use app::testing::{content_key_for, token_for};
 use laravel::testing::prelude::*;
@@ -252,6 +253,224 @@ async fn content_analysis_scores_a_draft(app: Application) -> laravel::Result<()
         .unwrap();
 
     assert!(strong > weak + 40, "expected {strong} to beat {weak} comfortably");
+
+    Ok(())
+}
+
+#[test]
+fn the_site_address_takes_the_chosen_host_form() {
+    assert_eq!(
+        on_host_form("https://www.farmland.co.nz", false),
+        "https://farmland.co.nz"
+    );
+    assert_eq!(on_host_form("https://farmland.co.nz", false), "https://farmland.co.nz");
+    assert_eq!(
+        on_host_form("https://farmland.co.nz", true),
+        "https://www.farmland.co.nz"
+    );
+    assert_eq!(
+        on_host_form("https://www.farmland.co.nz:8443/nz", true),
+        "https://www.farmland.co.nz:8443/nz"
+    );
+    assert_eq!(on_host_form("http://localhost:8000", true), "http://localhost:8000");
+    assert_eq!(on_host_form("http://127.0.0.1:8000", true), "http://127.0.0.1:8000");
+}
+
+#[laravel::test]
+async fn the_editor_previews_an_unsaved_entry(app: Application) -> laravel::Result<()> {
+    let (token, _) = admin().await?;
+
+    app.put("/api/v1/admin/settings")
+        .token(&token)
+        .json(json!({ "settings": { "site_name": "Farmland" } }))
+        .await
+        .assert_ok();
+
+    let preview = app
+        .post("/api/v1/admin/seo/analyze")
+        .token(&token)
+        .json(json!({
+            "post_type": "post",
+            "title": "Spring News",
+            "content": "<p>All the news from spring.</p>",
+            "seo": { "og_title": "Spring on the farm" },
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("preview.title", "Spring News - Farmland")
+        .assert_json_path("preview.description", "All the news from spring.")
+        .assert_json_path("preview.site_name", "Farmland")
+        .assert_json_path("preview.og.title", "Spring on the farm")
+        .assert_json_path("preview.twitter.title", "Spring on the farm")
+        .assert_json_path("preview.og.image", serde_json::Value::Null)
+        .json()["preview"]
+        .clone();
+
+    let automatic = preview["automatic_canonical"].as_str().unwrap();
+    assert!(
+        automatic.ends_with("/blog/spring-news"),
+        "unexpected canonical {automatic}"
+    );
+    assert_eq!(preview["canonical"], preview["automatic_canonical"]);
+
+    let created = app
+        .post("/api/v1/admin/entries")
+        .token(&token)
+        .json(json!({ "post_type": "post", "title": "Spring News", "status": "published" }))
+        .await
+        .assert_created()
+        .json();
+
+    let overridden = app
+        .post("/api/v1/admin/seo/analyze")
+        .token(&token)
+        .json(json!({
+            "id": created["data"]["id"],
+            "title": "Spring News",
+            "slug": "spring",
+            "seo": { "canonical": "/news/spring" },
+        }))
+        .await
+        .assert_ok()
+        .json()["preview"]
+        .clone();
+
+    assert!(overridden["canonical"].as_str().unwrap().ends_with("/news/spring"));
+    assert!(
+        overridden["automatic_canonical"]
+            .as_str()
+            .unwrap()
+            .ends_with("/blog/spring")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_configured_model_writes_seo_from_content_and_custom_fields(app: Application) -> laravel::Result<()> {
+    let (token, _) = admin().await?;
+    let subject = json!({
+        "post_type": "page",
+        "title": "Fencing",
+        "content": "<p>We build rural fences across the Waikato.</p>",
+        "fields": { "intro": "<p>Post and rail, deer netting and electric fences.</p>", "gallery": [4, 9] },
+    });
+
+    app.post("/api/v1/admin/seo/suggestions")
+        .token(&token)
+        .json(subject.clone())
+        .await
+        .assert_unprocessable();
+
+    app.put("/api/v1/admin/settings")
+        .token(&token)
+        .json(json!({ "settings": { "site_name": "Farmland" } }))
+        .await
+        .assert_ok();
+    app.put("/api/v1/admin/agent/settings")
+        .token(&token)
+        .json(json!({ "settings": {
+            "provider": "anthropic",
+            "connections": { "anthropic": { "api_key": "sk-ant-test" } },
+        } }))
+        .await
+        .assert_ok();
+
+    let answer = json!({
+        "title": "Rural Fencing in the Waikato",
+        "description": "Rural fencing built to last.",
+        "focus_keyword": "Rural Fencing",
+        "og_title": "Fences that last",
+        "og_description": "Post and rail, deer netting and electric fences.",
+    });
+    let http = laravel::http::client::fake().with(
+        "api.anthropic.com/v1/messages",
+        json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": format!("```json\n{answer}\n```") }] }),
+    );
+
+    app.post("/api/v1/admin/seo/suggestions")
+        .token(&token)
+        .json(subject)
+        .await
+        .assert_ok()
+        .assert_json_path("data.title", "Rural Fencing in the Waikato %sep% %sitename%")
+        .assert_json_path("data.description", "Rural fencing built to last.")
+        .assert_json_path("data.focus_keyword", "rural fencing")
+        .assert_json_path("data.og_title", "Fences that last");
+
+    http.assert_sent(|request| {
+        let prompt = request.data()["messages"][0]["content"].to_string();
+
+        prompt.contains("We build rural fences across the Waikato.")
+            && prompt.contains("intro: Post and rail, deer netting and electric fences.")
+            && prompt.contains("Website: Farmland")
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn term_pages_carry_a_head_built_from_their_templates(app: Application) -> laravel::Result<()> {
+    let (token, key) = admin().await?;
+
+    app.put("/api/v1/admin/settings")
+        .token(&token)
+        .json(json!({ "settings": { "site_name": "Farmland" } }))
+        .await
+        .assert_ok();
+    app.post("/api/v1/admin/terms")
+        .token(&token)
+        .json(json!({ "taxonomy": "category", "name": "Fencing", "description": "Everything about fences." }))
+        .await
+        .assert_created();
+
+    app.get("/api/v1/terms/category/fencing")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("data.seo.title", "Fencing - Farmland")
+        .assert_json_path("data.seo.description", "Everything about fences.")
+        .assert_json_path(
+            "data.seo.robots",
+            "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1",
+        );
+
+    let settings = json!({
+        "separator": "|",
+        "taxonomies": { "category": { "title_template": "%taxonomy%: %term% %sep% %sitename%", "noindex": true } },
+    });
+
+    app.post("/api/v1/admin/seo/examples")
+        .token(&token)
+        .json(json!({ "settings": settings, "subject": "taxonomy:category" }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.title", "Category: Fencing | Farmland")
+        .assert_json_path("data.sample", "Fencing");
+    app.post("/api/v1/admin/seo/examples")
+        .token(&token)
+        .json(json!({ "settings": { "homepage_title": "Welcome to %sitename%" }, "subject": "home" }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.title", "Welcome to Farmland");
+    app.post("/api/v1/admin/seo/examples")
+        .token(&token)
+        .json(json!({ "settings": {}, "subject": "post_type:post" }))
+        .await
+        .assert_ok()
+        .assert_json_path("missing", "Add a post to see an example.");
+
+    app.put("/api/v1/admin/seo/settings")
+        .token(&token)
+        .json(json!({ "settings": settings }))
+        .await
+        .assert_ok();
+    app.get("/api/v1/terms/category/fencing")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("data.seo.title", "Category: Fencing | Farmland")
+        .assert_json_path("data.seo.robots", "noindex, follow");
 
     Ok(())
 }

@@ -1,6 +1,7 @@
 //! The management API behind the admin screens. Every route here requires a
 //! signed-in user, and each group of routes a capability.
 
+pub mod agent;
 pub mod entries;
 pub mod field_groups;
 pub mod media;
@@ -11,6 +12,8 @@ pub mod restorations;
 pub mod revisions;
 pub mod roles;
 pub mod seo;
+pub mod seo_examples;
+pub mod seo_suggestions;
 pub mod session;
 pub mod settings;
 pub mod site_visits;

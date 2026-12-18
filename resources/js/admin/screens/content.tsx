@@ -1,5 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { SearchPreview } from './seo_panel';
+import { TemplateFields, TemplateInput, VariableList } from '../templates';
 import { api, type Json } from '../api';
 import { EntryPicker, FieldSet, MediaPicker, MediaThumb, moved, uploadMedia, useWindowFileDrop } from '../fields';
 import { allows, useSession, languagesOf, useWorkingLanguage } from '../session';
@@ -21,6 +23,7 @@ import {
     useLoad,
     confirmAction,
 } from '../ui';
+import { AssistantPanel } from './assistant';
 import { StatusBadge } from './entries';
 
 export function Dashboard() {
@@ -43,6 +46,7 @@ export function Dashboard() {
     return (
         <div className="flex flex-col gap-4">
             <PageHeader title={`Welcome back, ${session.user.name}`} description={session.general.site_name} />
+            {allows(session, 'agent.use') && <AssistantPanel />}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map(([label, value]) => (
                     <div key={label} className="rounded-lg border border-zinc-200 bg-white p-4">
@@ -537,6 +541,54 @@ function MenuItems({
     );
 }
 
+/** A real page of the site as Google would show it under the settings being edited. */
+function SeoExample({ settings }: { settings: Json }) {
+    const session = useSession();
+    const [subject, setSubject] = useState('home');
+    const [example, setExample] = useState<Json>(null);
+    const submitted = JSON.stringify(settings);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            void api('POST', '/seo/examples', { settings, subject }).then(setExample, () => {});
+        }, 400);
+
+        return () => window.clearTimeout(timer);
+        // oxlint-disable-next-line react-hooks/exhaustive-deps
+    }, [submitted, subject]);
+
+    return (
+        <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm font-medium text-zinc-800">Example</span>
+                <div className="w-56">
+                    <Select value={subject} onChange={setSubject}>
+                        <option value="home">Home page</option>
+                        {session.post_types.map((type) => (
+                            <option key={type.slug} value={`post_type:${type.slug}`}>
+                                {type.singular_name}
+                            </option>
+                        ))}
+                        {session.taxonomies
+                            .filter((taxonomy) => taxonomy.is_public && taxonomy.has_pages)
+                            .map((taxonomy) => (
+                                <option key={taxonomy.slug} value={`taxonomy:${taxonomy.slug}`}>
+                                    {taxonomy.singular_name}
+                                </option>
+                            ))}
+                    </Select>
+                </div>
+                {example?.data && <span className="text-xs text-zinc-500">Using “{example.data.sample}”</span>}
+            </div>
+            {example?.data ? (
+                <SearchPreview preview={example.data} />
+            ) : (
+                example?.missing && <p className="text-sm text-zinc-500">{example.missing}</p>
+            )}
+        </div>
+    );
+}
+
 export function SeoSettings() {
     const session = useSession();
     const { data, error } = useLoad('/seo/settings');
@@ -559,6 +611,15 @@ export function SeoSettings() {
             <Input value={settings[name] ?? ''} onChange={(event) => set({ [name]: event.target.value })} />
         </Labeled>
     );
+    const template = (name: string, label: string, hint?: string) => (
+        <Labeled label={label} hint={hint}>
+            <TemplateInput value={settings[name] ?? ''} onChange={(value) => set({ [name]: value })} />
+        </Labeled>
+    );
+    const termPages = session.taxonomies.filter((taxonomy) => taxonomy.is_public && taxonomy.has_pages);
+    const taxonomySeo = (slug: string) => settings.taxonomies?.[slug] ?? {};
+    const setTaxonomy = (slug: string, patch: Json) =>
+        set({ taxonomies: { ...settings.taxonomies, [slug]: { ...taxonomySeo(slug), ...patch } } });
     const graph = settings.knowledge_graph ?? {};
     const typeSeo = (slug: string) => settings.post_types?.[slug] ?? {};
     const setType = (slug: string, patch: Json) =>
@@ -579,50 +640,109 @@ export function SeoSettings() {
                     </Button>
                 }
             />
-            <Card title="Titles and descriptions">
-                <div className="grid gap-4 sm:grid-cols-2">
-                    {text(
-                        'title_template',
-                        'Title template',
-                        'Variables: %title% %sitename% %tagline% %sep% %excerpt% %currentyear%',
-                    )}
-                    {text('separator', 'Separator')}
-                    {text('description_template', 'Description template')}
-                    {text('homepage_title', 'Homepage title')}
-                    {text('homepage_description', 'Homepage description')}
-                    {text('breadcrumbs_home_label', 'Breadcrumbs home label')}
-                </div>
-            </Card>
-            <Card title="Post types">
-                {session.post_types.map((type) => (
-                    <div
-                        key={type.slug}
-                        className="grid items-end gap-3 border-b border-zinc-100 pb-3 last:border-0 sm:grid-cols-[8rem_1fr_10rem_auto_auto]"
+            <Card title="Site address">
+                <Labeled
+                    label="Canonical host"
+                    hint="Every canonical URL, social card and sitemap entry uses this form. Point the other one at it with a redirect."
+                >
+                    <Select
+                        value={settings.canonical_www ? 'www' : 'bare'}
+                        onChange={(value) => set({ canonical_www: value === 'www' })}
                     >
-                        <span className="text-sm font-medium">{type.name}</span>
-                        <Input
-                            placeholder="Title template (default)"
-                            value={typeSeo(type.slug).title_template ?? ''}
-                            onChange={(event) => setType(type.slug, { title_template: event.target.value || null })}
-                        />
-                        <Input
-                            placeholder="Schema type"
-                            value={typeSeo(type.slug).schema_type ?? ''}
-                            onChange={(event) => setType(type.slug, { schema_type: event.target.value || null })}
-                        />
-                        <Checkbox
-                            label="noindex"
-                            checked={Boolean(typeSeo(type.slug).noindex)}
-                            onChange={(noindex) => setType(type.slug, { noindex })}
-                        />
-                        <Checkbox
-                            label="Hide from sitemap"
-                            checked={Boolean(typeSeo(type.slug).exclude_from_sitemap)}
-                            onChange={(exclude_from_sitemap) => setType(type.slug, { exclude_from_sitemap })}
-                        />
-                    </div>
-                ))}
+                        <option value="bare">Without www (example.com)</option>
+                        <option value="www">With www (www.example.com)</option>
+                    </Select>
+                </Labeled>
             </Card>
+            <TemplateFields>
+                {(insert) => (
+                    <>
+                        <Card title="Titles and descriptions">
+                            <VariableList insert={insert} />
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {template('title_template', 'Title template')}
+                                {text('separator', 'Separator')}
+                                {template('description_template', 'Description template')}
+                                {template('homepage_title', 'Homepage title')}
+                                {template('homepage_description', 'Homepage description')}
+                                {text('breadcrumbs_home_label', 'Breadcrumbs home label')}
+                                {template(
+                                    'term_title_template',
+                                    'Term page title',
+                                    'For category, tag and other term pages.',
+                                )}
+                                {template('term_description_template', 'Term page description')}
+                            </div>
+                            <SeoExample settings={settings} />
+                        </Card>
+                        <Card title="Post types">
+                            {session.post_types.map((type) => (
+                                <div
+                                    key={type.slug}
+                                    className="grid items-end gap-3 border-b border-zinc-100 pb-3 last:border-0 sm:grid-cols-[8rem_1fr_10rem_auto_auto]"
+                                >
+                                    <span className="text-sm font-medium">{type.name}</span>
+                                    <TemplateInput
+                                        placeholder="Title template (default)"
+                                        value={typeSeo(type.slug).title_template ?? ''}
+                                        onChange={(value) => setType(type.slug, { title_template: value || null })}
+                                    />
+                                    <Input
+                                        placeholder="Schema type"
+                                        value={typeSeo(type.slug).schema_type ?? ''}
+                                        onChange={(event) =>
+                                            setType(type.slug, { schema_type: event.target.value || null })
+                                        }
+                                    />
+                                    <Checkbox
+                                        label="noindex"
+                                        checked={Boolean(typeSeo(type.slug).noindex)}
+                                        onChange={(noindex) => setType(type.slug, { noindex })}
+                                    />
+                                    <Checkbox
+                                        label="Hide from sitemap"
+                                        checked={Boolean(typeSeo(type.slug).exclude_from_sitemap)}
+                                        onChange={(exclude_from_sitemap) =>
+                                            setType(type.slug, { exclude_from_sitemap })
+                                        }
+                                    />
+                                </div>
+                            ))}
+                        </Card>
+                        {termPages.length > 0 && (
+                            <Card title="Taxonomies">
+                                {termPages.map((taxonomy) => (
+                                    <div
+                                        key={taxonomy.slug}
+                                        className="grid items-end gap-3 border-b border-zinc-100 pb-3 last:border-0 sm:grid-cols-[8rem_1fr_auto_auto]"
+                                    >
+                                        <span className="text-sm font-medium">{taxonomy.name}</span>
+                                        <TemplateInput
+                                            placeholder="Title template (default)"
+                                            value={taxonomySeo(taxonomy.slug).title_template ?? ''}
+                                            onChange={(value) =>
+                                                setTaxonomy(taxonomy.slug, { title_template: value || null })
+                                            }
+                                        />
+                                        <Checkbox
+                                            label="noindex"
+                                            checked={Boolean(taxonomySeo(taxonomy.slug).noindex)}
+                                            onChange={(noindex) => setTaxonomy(taxonomy.slug, { noindex })}
+                                        />
+                                        <Checkbox
+                                            label="Hide from sitemap"
+                                            checked={Boolean(taxonomySeo(taxonomy.slug).exclude_from_sitemap)}
+                                            onChange={(exclude_from_sitemap) =>
+                                                setTaxonomy(taxonomy.slug, { exclude_from_sitemap })
+                                            }
+                                        />
+                                    </div>
+                                ))}
+                            </Card>
+                        )}
+                    </>
+                )}
+            </TemplateFields>
             <Card title="Social and schema">
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Labeled label="Default social image">
