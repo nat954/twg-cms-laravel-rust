@@ -22,6 +22,7 @@ import {
     confirmAction,
 } from '../ui';
 import { StatusBadge } from './entries';
+import { EditFieldsLink, FirstFields } from './field_groups';
 
 export function Dashboard() {
     const session = useSession();
@@ -76,7 +77,7 @@ export function Dashboard() {
 }
 
 export function OptionValues({ slug }: { slug: string }) {
-    const { data, error } = useLoad(`/options-pages/${slug}/values`);
+    const { data, error, reload } = useLoad(`/options-pages/${slug}/values`);
     const [values, setValues] = useState<Json>(null);
     const { run, busy } = useAction();
 
@@ -107,14 +108,10 @@ export function OptionValues({ slug }: { slug: string }) {
                 }
             />
             {data.field_groups.length === 0 && (
-                <Card>
-                    <p className="text-sm text-zinc-600">
-                        No fields yet. Create a field group with the location rule “Options page is equal to {slug}”.
-                    </p>
-                </Card>
+                <FirstFields title={data.page.title} rule={{ param: 'options_page', value: slug }} onCreated={reload} />
             )}
             {data.field_groups.map((group: Json) => (
-                <Card key={group.key} title={group.title}>
+                <Card key={group.key} title={group.title} actions={<EditFieldsLink group={group} />}>
                     <FieldSet fields={group.fields} values={values} onChange={setValues} />
                 </Card>
             ))}

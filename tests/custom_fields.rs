@@ -138,6 +138,44 @@ async fn field_values_are_validated_stored_and_shaped_for_the_api(app: Applicati
 }
 
 #[laravel::test]
+async fn an_options_page_screen_names_the_field_groups_it_shows(app: Application) -> laravel::Result<()> {
+    let (_, token) = admin_token().await?;
+
+    app.post("/api/v1/admin/options-pages")
+        .token(&token)
+        .json(json!({ "slug": "globals", "title": "Globals" }))
+        .await
+        .assert_created();
+    app.get("/api/v1/admin/options-pages/globals/values")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_count_at("field_groups", 0);
+
+    let group = app
+        .post("/api/v1/admin/field-groups")
+        .token(&token)
+        .json(json!({
+            "title": "Globals",
+            "location": [[{ "param": "options_page", "operator": "==", "value": "globals" }]],
+            "fields": [{ "label": "Phone", "type": "text" }],
+        }))
+        .await
+        .assert_created()
+        .json()["data"]["id"]
+        .clone();
+
+    app.get("/api/v1/admin/options-pages/globals/values")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("field_groups.0.id", group)
+        .assert_json_path("field_groups.0.fields.0.name", "phone");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn options_pages_hold_site_wide_fields(app: Application) -> laravel::Result<()> {
     let (admin, token) = admin_token().await?;
 

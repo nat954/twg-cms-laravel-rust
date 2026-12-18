@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, type Json } from '../api';
 import { LayoutThumbnail, MediaPicker, moved } from '../fields';
-import { useSession } from '../session';
+import { allows, useSession } from '../session';
 import {
     Badge,
     Button,
@@ -309,8 +309,103 @@ export function FieldGroupEditor({ id }: { id: number | null }) {
     );
 }
 
-function FieldBuilder({ fields, onChange }: { fields: Json[]; onChange: (fields: Json[]) => void }) {
-    const [open, setOpen] = useState<number | null>(null);
+/**
+ * Stands in for a screen's custom fields while it has none, and builds the
+ * first field group for it in place.
+ */
+export function FirstFields({
+    title,
+    rule,
+    onCreated,
+}: {
+    title: string;
+    rule: { param: string; value: string };
+    onCreated: () => void;
+}) {
+    const session = useSession();
+    const [fields, setFields] = useState<Json[] | null>(null);
+    const { run, busy } = useAction();
+
+    if (!allows(session, 'fields.manage')) {
+        return (
+            <Card>
+                <p className="text-sm text-zinc-600">
+                    No custom fields yet. Someone who manages field groups can add some.
+                </p>
+            </Card>
+        );
+    }
+
+    if (!fields) {
+        return (
+            <Card>
+                <div className="flex flex-col items-center gap-3 py-6 text-center">
+                    <p className="text-sm text-zinc-600">No custom fields yet.</p>
+                    <Button
+                        variant="primary"
+                        onClick={() => setFields([{ key: newKey('field'), label: '', name: '', type: 'text' }])}
+                    >
+                        Add fields
+                    </Button>
+                </div>
+            </Card>
+        );
+    }
+
+    const save = () =>
+        run(async () => {
+            await api('POST', '/field-groups', {
+                title,
+                fields,
+                location: [[{ param: rule.param, operator: '==', value: rule.value }]],
+            });
+            onCreated();
+        }, 'Fields added.');
+
+    return (
+        <Card
+            title="Add fields"
+            actions={
+                <>
+                    <Button variant="ghost" onClick={() => setFields(null)}>
+                        Cancel
+                    </Button>
+                    <Button variant="primary" disabled={busy || fields.length === 0} onClick={() => void save()}>
+                        Save fields
+                    </Button>
+                </>
+            }
+        >
+            <FieldBuilder fields={fields} onChange={setFields} initiallyOpen={0} />
+        </Card>
+    );
+}
+
+/** A link from a screen's custom fields to the field group that defines them. */
+export function EditFieldsLink({ group }: { group: Json }) {
+    const session = useSession();
+
+    if (!allows(session, 'fields.manage')) {
+        return null;
+    }
+
+    return (
+        <Link href={`/admin/field-groups/${group.id}`} className="text-xs font-medium text-emerald-800 hover:underline">
+            Edit fields
+        </Link>
+    );
+}
+
+function FieldBuilder({
+    fields,
+    onChange,
+    initiallyOpen = null,
+}: {
+    fields: Json[];
+    onChange: (fields: Json[]) => void;
+    initiallyOpen?: number | null;
+}) {
+    const [open, setOpen] = useState<number | null>(initiallyOpen);
     const replace = (index: number, field: Json) =>
         onChange(fields.map((existing, at) => (at === index ? field : existing)));
 
@@ -780,6 +875,7 @@ const params: [string, string][] = [
     ['page', 'Entry ID'],
     ['page_parent', 'Parent entry ID'],
     ['options_page', 'Options page'],
+    ['taxonomy', 'Taxonomy'],
     ['user_role', 'User role'],
     ['nav_menu', 'Menu'],
     ['nav_menu_item', 'Menu item'],
@@ -797,6 +893,8 @@ function LocationRules({ rules, onChange }: { rules: Json[][]; onChange: (rules:
                 return ['front_page', 'top_level', 'child'];
             case 'options_page':
                 return session.options_pages.map((page) => page.slug);
+            case 'taxonomy':
+                return ['all', ...session.taxonomies.map((taxonomy) => taxonomy.slug)];
             case 'nav_menu':
             case 'nav_menu_item':
                 return ['all', ...session.general.menu_locations.map((location: Json) => `location/${location.slug}`)];

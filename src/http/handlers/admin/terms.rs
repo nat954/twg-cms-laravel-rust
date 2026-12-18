@@ -91,7 +91,7 @@ fn field_groups(schema: &Schema, taxonomy: &str) -> Vec<Value> {
     schema
         .groups_for(&terms::location(taxonomy))
         .into_iter()
-        .map(|group| json!({ "key": group.key, "title": group.title, "fields": schema.resolve(&group.fields) }))
+        .map(|group| json!({ "id": group.id, "key": group.key, "title": group.title, "fields": schema.resolve(&group.fields) }))
         .collect()
 }
 

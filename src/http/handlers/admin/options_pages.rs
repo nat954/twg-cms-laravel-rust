@@ -119,7 +119,7 @@ pub async fn values(
     let groups: Vec<Value> = schema
         .groups_for(&location)
         .into_iter()
-        .map(|group| json!({ "key": group.key, "title": group.title, "fields": schema.resolve(&group.fields) }))
+        .map(|group| json!({ "id": group.id, "key": group.key, "title": group.title, "fields": schema.resolve(&group.fields) }))
         .collect();
 
     Ok(Json(

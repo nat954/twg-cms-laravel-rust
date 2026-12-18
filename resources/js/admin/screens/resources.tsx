@@ -20,6 +20,7 @@ import {
     useLoad,
 } from '../ui';
 import { Crud } from './crud';
+import { EditFieldsLink, FirstFields } from './field_groups';
 
 export function PostTypes() {
     const session = useSession();
@@ -80,7 +81,7 @@ export function OptionsPages() {
     return (
         <Crud
             title="Options pages"
-            description="Site-wide settings screens. Attach fields with an “Options page” location rule."
+            description="Site-wide settings screens. Open one to add its fields."
             path="/options-pages"
             idKey="slug"
             onSaved={session.reload}
@@ -595,7 +596,7 @@ export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null
 
     const set = (changes: Json) => setTerm({ ...term, ...changes });
     const others = all.data.data.filter((other: Json) => other.id !== term.id);
-    const groups: Json[] = loaded.data?.field_groups ?? all.data.field_groups ?? [];
+    const groups: Json[] = all.data.field_groups ?? [];
     const defaultLanguage = languages[0]?.code ?? '';
 
     const save = () =>
@@ -661,7 +662,7 @@ export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null
                         </Labeled>
                     </Card>
                     {groups.map((group) => (
-                        <Card key={group.key} title={group.title}>
+                        <Card key={group.key} title={group.title} actions={<EditFieldsLink group={group} />}>
                             <FieldSet
                                 fields={group.fields}
                                 values={term.fields}
@@ -670,12 +671,11 @@ export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null
                         </Card>
                     ))}
                     {groups.length === 0 && (
-                        <Card>
-                            <p className="text-sm text-zinc-600">
-                                No custom fields yet. To add some, create a field group with the location rule “Taxonomy
-                                is equal to {taxonomy.slug}”.
-                            </p>
-                        </Card>
+                        <FirstFields
+                            title={`${taxonomy.singular_name} fields`}
+                            rule={{ param: 'taxonomy', value: taxonomy.slug }}
+                            onCreated={all.reload}
+                        />
                     )}
                 </div>
                 <div className="flex flex-col gap-4">
