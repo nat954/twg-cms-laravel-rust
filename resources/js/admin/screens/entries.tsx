@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, query, type Json } from '../api';
 import { EntryPicker, FieldSet, MediaPicker, RichText } from '../fields';
+import { SeoPanel } from './seo_panel';
 import { allows, languagesOf, useSession, useWorkingLanguage } from '../session';
 import {
     Badge,
@@ -118,8 +119,6 @@ export function Entries({ type }: { type: Json }) {
     );
 }
 
-const robots = ['noindex', 'nofollow', 'noarchive', 'nosnippet', 'noimageindex'];
-
 export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
     const session = useSession();
     const { data: loaded, error } = useLoad(id ? `/entries/${id}` : null);
@@ -140,6 +139,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
     );
     const [groups, setGroups] = useState<Json[]>([]);
     const [analysis, setAnalysis] = useState<Json>(null);
+    const [preview, setPreview] = useState<Json>(null);
     const [terms, setTerms] = useState<Record<string, number[]>>({});
     const [saves, setSaves] = useState(0);
     const { run, busy } = useAction();
@@ -173,7 +173,18 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
         // oxlint-disable-next-line react-hooks/exhaustive-deps
     }, [template, parent]);
 
-    const seoText = entry ? JSON.stringify([entry.title, entry.slug, entry.content, entry.seo]) : '';
+    const seoSubject = entry && {
+        id,
+        post_type: type.slug,
+        parent_id: entry.parent_id ?? null,
+        language: language || null,
+        title: entry.title,
+        slug: entry.slug ?? '',
+        content: entry.content ?? '',
+        excerpt: entry.excerpt ?? '',
+        featured_media_id: entry.featured_media_id ?? null,
+    };
+    const seoText = JSON.stringify([seoSubject, entry?.seo]);
 
     useEffect(() => {
         if (!entry) {
@@ -181,13 +192,11 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
         }
 
         const timer = window.setTimeout(() => {
-            void api('POST', '/seo/analyze', {
-                title: entry.title,
-                slug: entry.slug ?? '',
-                content: entry.content ?? '',
-                seo: entry.seo ?? {},
-            }).then(
-                (scored) => setAnalysis(scored.data),
+            void api('POST', '/seo/analyze', { ...seoSubject, seo: entry.seo ?? {} }).then(
+                (scored) => {
+                    setAnalysis(scored.data);
+                    setPreview(scored.preview);
+                },
                 () => {},
             );
         }, 600);
@@ -311,90 +320,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                         <RichText tall value={entry.content ?? ''} onChange={(content) => set({ content })} />
                     </Card>
                     {main.filter((group) => group.position !== 'acf_after_title').map(groupCard)}
-                    <Card title="SEO" actions={analysis && <Score score={analysis.score} />}>
-                        <Labeled
-                            label="SEO title"
-                            hint="Leave blank to use the site's title template. Supports %title%, %sitename%, %sep%."
-                        >
-                            <Input
-                                value={seo.title ?? ''}
-                                onChange={(event) => setSeo({ title: event.target.value })}
-                            />
-                        </Labeled>
-                        <Labeled
-                            label="Meta description"
-                            hint={`${(seo.description ?? '').length} characters. Aim for 80 to 160.`}
-                        >
-                            <Textarea
-                                rows={2}
-                                value={seo.description ?? ''}
-                                onChange={(event) => setSeo({ description: event.target.value })}
-                            />
-                        </Labeled>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Labeled label="Focus keyword">
-                                <Input
-                                    value={seo.focus_keyword ?? ''}
-                                    onChange={(event) => setSeo({ focus_keyword: event.target.value })}
-                                />
-                            </Labeled>
-                            <Labeled label="Canonical URL">
-                                <Input
-                                    value={seo.canonical ?? ''}
-                                    onChange={(event) => setSeo({ canonical: event.target.value })}
-                                />
-                            </Labeled>
-                            <Labeled label="Social title">
-                                <Input
-                                    value={seo.og_title ?? ''}
-                                    onChange={(event) => setSeo({ og_title: event.target.value })}
-                                />
-                            </Labeled>
-                            <Labeled label="Schema type" hint="Such as Article, WebPage, Product, FAQPage.">
-                                <Input
-                                    value={seo.schema_type ?? ''}
-                                    onChange={(event) => setSeo({ schema_type: event.target.value })}
-                                />
-                            </Labeled>
-                        </div>
-                        <Labeled label="Social description">
-                            <Textarea
-                                rows={2}
-                                value={seo.og_description ?? ''}
-                                onChange={(event) => setSeo({ og_description: event.target.value })}
-                            />
-                        </Labeled>
-                        <Labeled label="Social image">
-                            <MediaPicker value={seo.og_image} onChange={(og_image) => setSeo({ og_image })} />
-                        </Labeled>
-                        <Labeled label="Robots">
-                            <div className="flex flex-wrap gap-x-5 gap-y-2">
-                                {robots.map((directive) => (
-                                    <Checkbox
-                                        key={directive}
-                                        label={directive}
-                                        checked={(seo.robots ?? []).includes(directive)}
-                                        onChange={(on) =>
-                                            setSeo({
-                                                robots: on
-                                                    ? [...(seo.robots ?? []), directive]
-                                                    : (seo.robots ?? []).filter((item: string) => item !== directive),
-                                            })
-                                        }
-                                    />
-                                ))}
-                            </div>
-                        </Labeled>
-                        {analysis && (
-                            <ul className="grid gap-1 text-sm sm:grid-cols-2">
-                                {analysis.checks.map((check: Json) => (
-                                    <li key={check.id} className={check.passed ? 'text-emerald-700' : 'text-zinc-600'}>
-                                        {check.passed ? '✓' : '○'} {check.advice}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </Card>
+                    <SeoPanel seo={seo} onChange={setSeo} analysis={analysis} preview={preview} />
                 </div>
                 <div className="flex flex-col gap-4">
                     <Card title="Publish">
@@ -559,10 +485,6 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
             </div>
         </div>
     );
-}
-
-function Score({ score }: { score: number }) {
-    return <Badge tone={score >= 80 ? 'green' : score >= 50 ? 'amber' : 'red'}>SEO score {score}/100</Badge>;
 }
 
 /** An ISO time as the value a `datetime-local` input expects, in the browser's time zone. */

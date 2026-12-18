@@ -1,3 +1,4 @@
+use app::cms::seo::on_host_form;
 use app::models::User;
 use app::testing::{content_key_for, token_for};
 use laravel::testing::prelude::*;
@@ -252,6 +253,95 @@ async fn content_analysis_scores_a_draft(app: Application) -> laravel::Result<()
         .unwrap();
 
     assert!(strong > weak + 40, "expected {strong} to beat {weak} comfortably");
+
+    Ok(())
+}
+
+#[test]
+fn the_site_address_takes_the_chosen_host_form() {
+    assert_eq!(
+        on_host_form("https://www.farmland.co.nz", false),
+        "https://farmland.co.nz"
+    );
+    assert_eq!(on_host_form("https://farmland.co.nz", false), "https://farmland.co.nz");
+    assert_eq!(
+        on_host_form("https://farmland.co.nz", true),
+        "https://www.farmland.co.nz"
+    );
+    assert_eq!(
+        on_host_form("https://www.farmland.co.nz:8443/nz", true),
+        "https://www.farmland.co.nz:8443/nz"
+    );
+    assert_eq!(on_host_form("http://localhost:8000", true), "http://localhost:8000");
+    assert_eq!(on_host_form("http://127.0.0.1:8000", true), "http://127.0.0.1:8000");
+}
+
+#[laravel::test]
+async fn the_editor_previews_an_unsaved_entry(app: Application) -> laravel::Result<()> {
+    let (token, _) = admin().await?;
+
+    app.put("/api/v1/admin/settings")
+        .token(&token)
+        .json(json!({ "settings": { "site_name": "Farmland" } }))
+        .await
+        .assert_ok();
+
+    let preview = app
+        .post("/api/v1/admin/seo/analyze")
+        .token(&token)
+        .json(json!({
+            "post_type": "post",
+            "title": "Spring News",
+            "content": "<p>All the news from spring.</p>",
+            "seo": { "og_title": "Spring on the farm" },
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("preview.title", "Spring News - Farmland")
+        .assert_json_path("preview.description", "All the news from spring.")
+        .assert_json_path("preview.site_name", "Farmland")
+        .assert_json_path("preview.og.title", "Spring on the farm")
+        .assert_json_path("preview.twitter.title", "Spring on the farm")
+        .assert_json_path("preview.og.image", serde_json::Value::Null)
+        .json()["preview"]
+        .clone();
+
+    let automatic = preview["automatic_canonical"].as_str().unwrap();
+    assert!(
+        automatic.ends_with("/blog/spring-news"),
+        "unexpected canonical {automatic}"
+    );
+    assert_eq!(preview["canonical"], preview["automatic_canonical"]);
+
+    let created = app
+        .post("/api/v1/admin/entries")
+        .token(&token)
+        .json(json!({ "post_type": "post", "title": "Spring News", "status": "published" }))
+        .await
+        .assert_created()
+        .json();
+
+    let overridden = app
+        .post("/api/v1/admin/seo/analyze")
+        .token(&token)
+        .json(json!({
+            "id": created["data"]["id"],
+            "title": "Spring News",
+            "slug": "spring",
+            "seo": { "canonical": "/news/spring" },
+        }))
+        .await
+        .assert_ok()
+        .json()["preview"]
+        .clone();
+
+    assert!(overridden["canonical"].as_str().unwrap().ends_with("/news/spring"));
+    assert!(
+        overridden["automatic_canonical"]
+            .as_str()
+            .unwrap()
+            .ends_with("/blog/spring")
+    );
 
     Ok(())
 }

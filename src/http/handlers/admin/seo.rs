@@ -6,9 +6,9 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::Listing;
-use crate::cms::content::{self, normalize_path};
+use crate::cms::content::{self, Presenter, media_json, normalize_path, path_for};
 use crate::cms::seo::{self, EntrySeo, SeoSettings};
-use crate::models::{Redirect as UrlRedirect, Setting};
+use crate::models::{Entry, Media, Redirect as UrlRedirect, Setting};
 
 pub async fn settings() -> laravel::Result<Json<Value>> {
     let settings: SeoSettings = Setting::read(SeoSettings::KEY).await?;
@@ -37,23 +37,126 @@ pub async fn update_settings(Valid(input): Valid<SeoSettingsInput>) -> laravel::
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Analysis {
+    /// The entry being edited. Left out for one that is not saved yet.
+    id: Option<u64>,
+    post_type: Option<String>,
+    parent_id: Option<u64>,
+    language: Option<String>,
     title: Option<String>,
     slug: Option<String>,
     content: Option<String>,
+    excerpt: Option<String>,
+    featured_media_id: Option<u64>,
     #[serde(default)]
     seo: Value,
 }
 
-/// Scores unsaved content, so an editor sees advice while typing.
-pub async fn analyze(Valid(input): Valid<Analysis>) -> Json<Value> {
-    let seo: EntrySeo = super::submitted(&input.seo).unwrap_or_default();
+/// Scores unsaved content and works out how it would look in search results
+/// and when shared, so an editor sees both while typing.
+pub async fn analyze(Valid(input): Valid<Analysis>) -> laravel::Result<Json<Value>> {
+    let seo = super::submitted::<EntrySeo>(&input.seo).unwrap_or_default().cleaned();
+    let title = input.title.as_deref().unwrap_or_default();
+    let slug = input.slug.as_deref().unwrap_or_default();
+    let content = input.content.as_deref().unwrap_or_default();
 
-    Json(json!({ "data": seo::analyze(
-        input.title.as_deref().unwrap_or_default(),
-        input.slug.as_deref().unwrap_or_default(),
-        input.content.as_deref().unwrap_or_default(),
-        &seo,
-    ) }))
+    Ok(Json(json!({
+        "data": seo::analyze(title, slug, content, &seo),
+        "preview": preview(&input, &seo).await?,
+    })))
+}
+
+async fn preview(input: &Analysis, seo: &EntrySeo) -> laravel::Result<Value> {
+    let presenter = Presenter::load(true).await?;
+    let settings: SeoSettings = Setting::read(SeoSettings::KEY).await?;
+    let entry = match input.id {
+        Some(id) => Entry::find(id).await?,
+        None => None,
+    };
+    let title = input.title.as_deref().unwrap_or_default();
+    let slug = match input.slug.as_deref().unwrap_or_default().ascii().slug() {
+        slug if slug.is_empty() => title.ascii().slug(),
+        slug => slug,
+    };
+
+    let path = match &entry {
+        Some(entry) => {
+            let path = presenter.public_path(entry);
+
+            match path.rsplit_once('/') {
+                Some((parent, last)) if last == entry.slug && slug != entry.slug => format!("{parent}/{slug}"),
+                _ => path,
+            }
+        }
+        None => {
+            let post_type = input
+                .post_type
+                .as_deref()
+                .and_then(|slug| presenter.post_types.get(slug));
+            let parent = match input.parent_id {
+                Some(id) => Entry::find(id).await?,
+                None => None,
+            };
+
+            match post_type {
+                Some(post_type) => path_for(
+                    post_type,
+                    &slug,
+                    parent.as_ref(),
+                    &presenter.languages.prefix(input.language.as_deref()),
+                ),
+                None => format!("/{slug}"),
+            }
+        }
+    };
+
+    let post_type = entry
+        .as_ref()
+        .map(|entry| entry.post_type.as_str())
+        .or(input.post_type.as_deref())
+        .unwrap_or_default();
+    let meta = seo::meta(
+        &seo::Page {
+            title,
+            excerpt: input.excerpt.as_deref(),
+            content: input.content.as_deref().unwrap_or_default(),
+            post_type,
+            path,
+            is_front_page: input.id.is_some() && presenter.general.front_page_id == input.id,
+            featured_media_id: input.featured_media_id,
+            seo,
+        },
+        &presenter.general,
+        &settings,
+    );
+
+    let mut images = Vec::new();
+    for id in [meta.image_id, meta.twitter_image_id] {
+        images.push(match id {
+            Some(id) => match Media::find(id).await? {
+                Some(media) => Some(media_json(&media).await?),
+                None => None,
+            },
+            None => None,
+        });
+    }
+    let twitter_image = images.pop().flatten();
+    let image = images.pop().flatten();
+
+    Ok(json!({
+        "title": meta.title,
+        "description": meta.description,
+        "url": meta.url,
+        "canonical": meta.canonical,
+        "automatic_canonical": meta.url,
+        "site_name": presenter.general.site_name,
+        "og": { "title": meta.og_title, "description": meta.og_description, "image": image },
+        "twitter": {
+            "card": settings.twitter_card,
+            "title": meta.twitter_title,
+            "description": meta.twitter_description,
+            "image": twitter_image,
+        },
+    }))
 }
 
 pub async fn redirects(Query(listing): Query<Listing>) -> laravel::Result<Json<Value>> {

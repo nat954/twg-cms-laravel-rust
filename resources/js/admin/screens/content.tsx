@@ -579,6 +579,20 @@ export function SeoSettings() {
                     </Button>
                 }
             />
+            <Card title="Site address">
+                <Labeled
+                    label="Canonical host"
+                    hint="Every canonical URL, social card and sitemap entry uses this form. Point the other one at it with a redirect."
+                >
+                    <Select
+                        value={settings.canonical_www ? 'www' : 'bare'}
+                        onChange={(value) => set({ canonical_www: value === 'www' })}
+                    >
+                        <option value="bare">Without www (example.com)</option>
+                        <option value="www">With www (www.example.com)</option>
+                    </Select>
+                </Labeled>
+            </Card>
             <Card title="Titles and descriptions">
                 <div className="grid gap-4 sm:grid-cols-2">
                     {text(

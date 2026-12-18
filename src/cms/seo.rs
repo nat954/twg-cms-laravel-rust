@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::cms::content::{Presenter, media_json};
-use crate::cms::settings::{absolute_url, frontend_url};
+use crate::cms::settings::{General, frontend_url};
 use crate::models::{Entry, Media, PostType};
 
 /// Site-wide SEO settings, stored under the `seo` key.
@@ -22,6 +22,9 @@ pub struct SeoSettings {
     pub default_og_image: Option<u64>,
     pub twitter_card: String,
     pub twitter_site: String,
+    /// Whether the site lives on `www.`. Canonical URLs, social cards, schema
+    /// and sitemaps all use the one form, whichever way the frontend URL is written.
+    pub canonical_www: bool,
     /// Asks search engines to stay away from the whole site.
     pub noindex_site: bool,
     pub robots_txt: String,
@@ -45,6 +48,7 @@ impl Default for SeoSettings {
             default_og_image: None,
             twitter_card: "summary_large_image".to_owned(),
             twitter_site: String::new(),
+            canonical_www: false,
             noindex_site: false,
             robots_txt: String::new(),
             sitemap_enabled: true,
@@ -58,6 +62,36 @@ impl Default for SeoSettings {
 
 impl SeoSettings {
     pub const KEY: &'static str = "seo";
+
+    /// The frontend's address on the host form the site has chosen.
+    pub fn site_url(&self) -> String {
+        on_host_form(&frontend_url(), self.canonical_www)
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        if path.starts_with("http://") || path.starts_with("https://") {
+            return path.to_owned();
+        }
+
+        format!("{}{}", self.site_url(), if path == "/" { "" } else { path })
+    }
+}
+
+/// Adds or removes a leading `www.`. Addresses that cannot take one, such as
+/// `localhost` or an IP address, are left alone.
+pub fn on_host_form(url: &str, www: bool) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let (host, tail) = rest.split_at(rest.find(['/', ':']).unwrap_or(rest.len()));
+    let bare = host.strip_prefix("www.").unwrap_or(host);
+    let takes_www = bare.contains('.') && bare.parse::<std::net::IpAddr>().is_err();
+
+    match (www, takes_www) {
+        (true, true) => format!("{scheme}://www.{bare}{tail}"),
+        (true, false) => url.to_owned(),
+        (false, _) => format!("{scheme}://{bare}{tail}"),
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -141,23 +175,61 @@ impl EntrySeo {
     }
 }
 
-/// The metadata a frontend renders in `<head>` for one entry.
-pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) -> laravel::Result<Value> {
-    let seo = EntrySeo::of(entry);
-    let general = &presenter.general;
-    let type_seo = settings.post_types.get(&entry.post_type).cloned().unwrap_or_default();
-    let is_front_page = general.front_page_id == Some(entry.id);
+/// What metadata is worked out from: a stored entry, or one still being edited.
+pub struct Page<'a> {
+    pub title: &'a str,
+    pub excerpt: Option<&'a str>,
+    pub content: &'a str,
+    pub post_type: &'a str,
+    pub path: String,
+    pub is_front_page: bool,
+    pub featured_media_id: Option<u64>,
+    pub seo: &'a EntrySeo,
+}
 
-    let excerpt = entry
+impl<'a> Page<'a> {
+    pub fn of(entry: &'a Entry, seo: &'a EntrySeo, presenter: &Presenter) -> Self {
+        Self {
+            title: &entry.title,
+            excerpt: entry.excerpt.as_deref(),
+            content: entry.content.as_deref().unwrap_or_default(),
+            post_type: &entry.post_type,
+            path: presenter.public_path(entry),
+            is_front_page: presenter.general.front_page_id == Some(entry.id),
+            featured_media_id: entry.featured_media_id,
+            seo,
+        }
+    }
+}
+
+/// A page's titles, descriptions, addresses and images, after templates and fallbacks.
+pub struct Meta {
+    pub title: String,
+    pub description: String,
+    pub url: String,
+    pub canonical: String,
+    pub og_title: String,
+    pub og_description: String,
+    pub twitter_title: String,
+    pub twitter_description: String,
+    pub image_id: Option<u64>,
+    pub twitter_image_id: Option<u64>,
+}
+
+pub fn meta(page: &Page<'_>, general: &General, settings: &SeoSettings) -> Meta {
+    let seo = page.seo;
+    let type_seo = settings.post_types.get(page.post_type).cloned().unwrap_or_default();
+
+    let excerpt = page
         .excerpt
-        .clone()
         .filter(|excerpt| !excerpt.trim().is_empty())
-        .unwrap_or_else(|| truncate(&strip_html(entry.content.as_deref().unwrap_or_default()), 160));
+        .map(str::to_owned)
+        .unwrap_or_else(|| truncate(&strip_html(page.content), 160));
 
     let render = |template: &str| {
         collapse(
             &template
-                .replace("%title%", &entry.title)
+                .replace("%title%", page.title)
                 .replace("%sitename%", &general.site_name)
                 .replace("%tagline%", &general.tagline)
                 .replace("%sitedesc%", &general.tagline)
@@ -168,13 +240,13 @@ pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) 
         )
     };
 
-    let title = match (&seo.title, is_front_page) {
+    let title = match (&seo.title, page.is_front_page) {
         (Some(title), _) => render(title),
         (None, true) => render(&settings.homepage_title),
         (None, false) => render(type_seo.title_template.as_deref().unwrap_or(&settings.title_template)),
     };
 
-    let description = match (&seo.description, is_front_page) {
+    let description = match (&seo.description, page.is_front_page) {
         (Some(description), _) => render(description),
         (None, true) if !general.tagline.is_empty() => render(&settings.homepage_description),
         _ => render(
@@ -185,13 +257,51 @@ pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) 
         ),
     };
 
-    let path = presenter.public_path(entry);
-    let url = absolute_url(&path);
+    let url = settings.url(&page.path);
     let canonical = seo
         .canonical
-        .clone()
-        .map(|canonical| absolute_url(&canonical))
+        .as_deref()
+        .map(|canonical| settings.url(canonical))
         .unwrap_or_else(|| url.clone());
+
+    let og_title = seo.og_title.clone().unwrap_or_else(|| title.clone());
+    let og_description = seo.og_description.clone().unwrap_or_else(|| description.clone());
+    let image_id = seo.og_image.or(page.featured_media_id).or(settings.default_og_image);
+
+    Meta {
+        twitter_title: seo.twitter_title.clone().unwrap_or_else(|| og_title.clone()),
+        twitter_description: seo
+            .twitter_description
+            .clone()
+            .unwrap_or_else(|| og_description.clone()),
+        twitter_image_id: seo.twitter_image.or(image_id),
+        title,
+        description,
+        url,
+        canonical,
+        og_title,
+        og_description,
+        image_id,
+    }
+}
+
+/// The metadata a frontend renders in `<head>` for one entry.
+pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) -> laravel::Result<Value> {
+    let seo = EntrySeo::of(entry);
+    let general = &presenter.general;
+    let type_seo = settings.post_types.get(&entry.post_type).cloned().unwrap_or_default();
+    let Meta {
+        title,
+        description,
+        url,
+        canonical,
+        og_title,
+        og_description,
+        twitter_title,
+        twitter_description,
+        image_id,
+        twitter_image_id,
+    } = meta(&Page::of(entry, &seo, presenter), general, settings);
 
     let noindex =
         settings.noindex_site || type_seo.noindex || seo.robots.iter().any(|directive| directive == "noindex");
@@ -214,8 +324,6 @@ pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) 
         robots.extend(["max-snippet:-1", "max-image-preview:large", "max-video-preview:-1"].map(str::to_owned));
     }
 
-    let image_id = seo.og_image.or(entry.featured_media_id).or(settings.default_og_image);
-    let twitter_image_id = seo.twitter_image.or(image_id);
     let logo_id = settings.knowledge_graph.logo;
 
     let wanted: Vec<u64> = [image_id, twitter_image_id, logo_id].into_iter().flatten().collect();
@@ -238,9 +346,6 @@ pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) 
         .to_owned()
     });
 
-    let og_title = seo.og_title.clone().unwrap_or_else(|| title.clone());
-    let og_description = seo.og_description.clone().unwrap_or_else(|| description.clone());
-
     Ok(json!({
         "title": title,
         "description": description,
@@ -261,8 +366,8 @@ pub async fn head(entry: &Entry, presenter: &Presenter, settings: &SeoSettings) 
         "twitter": {
             "card": settings.twitter_card,
             "site": settings.twitter_site,
-            "title": seo.twitter_title.clone().unwrap_or(og_title),
-            "description": seo.twitter_description.clone().unwrap_or(og_description),
+            "title": twitter_title,
+            "description": twitter_description,
             "image": twitter_image.and_then(|image| image.get("url")),
         },
         "breadcrumbs": breadcrumbs,
@@ -290,7 +395,7 @@ async fn breadcrumbs(
     settings: &SeoSettings,
     seo: &EntrySeo,
 ) -> laravel::Result<Vec<Value>> {
-    let crumb = |title: &str, path: &str| json!({ "title": title, "path": path, "url": absolute_url(path) });
+    let crumb = |title: &str, path: &str| json!({ "title": title, "path": path, "url": settings.url(path) });
 
     let mut trail = vec![crumb(
         seo.breadcrumb_title.as_deref().unwrap_or(&entry.title),
@@ -350,7 +455,7 @@ struct SchemaInput<'a> {
 /// A schema.org JSON-LD graph: the site, its publisher, the page, its
 /// breadcrumbs, and an article node for article-like entries.
 fn schema_graph(input: SchemaInput<'_>) -> Value {
-    let site = frontend_url();
+    let site = input.settings.site_url();
     let graph_owner = &input.settings.knowledge_graph;
     let publisher_kind = if graph_owner.kind == "Person" {
         "Person"

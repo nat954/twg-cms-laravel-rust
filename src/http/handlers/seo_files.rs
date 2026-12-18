@@ -4,7 +4,6 @@ use laravel::prelude::*;
 
 use crate::cms::content::Presenter;
 use crate::cms::seo::{self, SeoSettings, xml_escape};
-use crate::cms::settings::absolute_url;
 use crate::cms::terms;
 use crate::models::{Entry, EntryStatus, Setting};
 
@@ -40,7 +39,7 @@ pub async fn sitemap() -> laravel::Result<Response> {
         if seo::in_sitemap(entry, post_type, &settings) {
             xml.push_str(&format!(
                 "  <url><loc>{}</loc><lastmod>{}</lastmod></url>\n",
-                xml_escape(&absolute_url(&presenter.public_path(entry))),
+                xml_escape(&settings.url(&presenter.public_path(entry))),
                 entry.updated_at,
             ));
         }
@@ -50,7 +49,7 @@ pub async fn sitemap() -> laravel::Result<Response> {
         for (_, path) in terms::archives(&presenter).await? {
             xml.push_str(&format!(
                 "  <url><loc>{}</loc></url>\n",
-                xml_escape(&absolute_url(&path))
+                xml_escape(&settings.url(&path))
             ));
         }
     }
