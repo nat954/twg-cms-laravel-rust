@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod entries;
 pub mod events;
+pub mod mcp;
 pub mod media;
 pub mod menus;
 pub mod options;

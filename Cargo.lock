@@ -3999,11 +3999,13 @@ dependencies = [
 name = "twg-cms"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bytes",
  "hex",
  "image",
  "imagesize",
  "laravel-rust",
+ "laravel-rust-core",
  "mimalloc",
  "regex",
  "serde",
@@ -4011,6 +4013,7 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "tower",
  "tower-http 0.7.1",
  "tracing",
 ]
