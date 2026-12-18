@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, type Json } from '../api';
 import { LayoutThumbnail, MediaPicker, moved } from '../fields';
 import { useSession } from '../session';
+import { DragHandle, follow, useSortable } from '../sortable';
 import {
     Badge,
     Button,
@@ -313,11 +314,20 @@ function FieldBuilder({ fields, onChange }: { fields: Json[]; onChange: (fields:
     const [open, setOpen] = useState<number | null>(null);
     const replace = (index: number, field: Json) =>
         onChange(fields.map((existing, at) => (at === index ? field : existing)));
+    const move = (from: number, to: number) => {
+        setOpen(open === null ? null : follow(open, from, to));
+        onChange(moved(fields, from, to));
+    };
+    const sort = useSortable(move);
 
     return (
         <div className="flex flex-col gap-2">
             {fields.map((field, index) => (
-                <div key={field.key || index} className="rounded-md border border-zinc-200 bg-white">
+                <div
+                    key={field.key || index}
+                    {...sort.row(index)}
+                    className="rounded-md border border-zinc-200 bg-white"
+                >
                     <div className="flex items-center justify-between gap-2 px-3 py-2">
                         <button
                             type="button"
@@ -329,11 +339,12 @@ function FieldBuilder({ fields, onChange }: { fields: Json[]; onChange: (fields:
                             <Badge>{field.type}</Badge>
                             {field.required && <Badge tone="amber">required</Badge>}
                         </button>
-                        <div className="flex gap-1">
+                        <div className="flex items-center gap-1">
+                            <DragHandle {...sort.grip(index)} />
                             <Button
                                 variant="ghost"
                                 disabled={index === 0}
-                                onClick={() => onChange(moved(fields, index, index - 1))}
+                                onClick={() => move(index, index - 1)}
                                 aria-label="Move up"
                             >
                                 ↑
@@ -341,7 +352,7 @@ function FieldBuilder({ fields, onChange }: { fields: Json[]; onChange: (fields:
                             <Button
                                 variant="ghost"
                                 disabled={index === fields.length - 1}
-                                onClick={() => onChange(moved(fields, index, index + 1))}
+                                onClick={() => move(index, index + 1)}
                                 aria-label="Move down"
                             >
                                 ↓
@@ -542,6 +553,11 @@ function duplicated(node: Json, prefix: string): Json {
 
 function LayoutBuilder({ layouts, onChange }: { layouts: Json[]; onChange: (layouts: Json[]) => void }) {
     const [open, setOpen] = useState<number | null>(null);
+    const move = (from: number, to: number) => {
+        setOpen(open === null ? null : follow(open, from, to));
+        onChange(moved(layouts, from, to));
+    };
+    const sort = useSortable(move);
 
     return (
         <div className="flex flex-col gap-3">
@@ -554,6 +570,7 @@ function LayoutBuilder({ layouts, onChange }: { layouts: Json[]; onChange: (layo
                 return (
                     <div
                         key={layout.key || index}
+                        {...sort.row(index)}
                         className="overflow-hidden rounded-md border border-zinc-300 bg-white shadow-sm"
                     >
                         <div className="flex items-center justify-between gap-2 border-l-4 border-l-emerald-600 bg-zinc-100 py-2 pr-2 pl-3">
@@ -580,11 +597,12 @@ function LayoutBuilder({ layouts, onChange }: { layouts: Json[]; onChange: (layo
                                     <Badge key={category}>{category}</Badge>
                                 ))}
                             </button>
-                            <div className="flex gap-1">
+                            <div className="flex items-center gap-1">
+                                <DragHandle {...sort.grip(index)} />
                                 <Button
                                     variant="ghost"
                                     disabled={index === 0}
-                                    onClick={() => onChange(moved(layouts, index, index - 1))}
+                                    onClick={() => move(index, index - 1)}
                                     aria-label="Move layout up"
                                 >
                                     ↑
@@ -592,7 +610,7 @@ function LayoutBuilder({ layouts, onChange }: { layouts: Json[]; onChange: (layo
                                 <Button
                                     variant="ghost"
                                     disabled={index === layouts.length - 1}
-                                    onClick={() => onChange(moved(layouts, index, index + 1))}
+                                    onClick={() => move(index, index + 1)}
                                     aria-label="Move layout down"
                                 >
                                     ↓

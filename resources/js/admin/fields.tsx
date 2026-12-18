@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, query, type Json } from './api';
+import { DragHandle, follow, useSortable } from './sortable';
 import { askFor, Button, Checkbox, Input, Labeled, Modal, Select, Textarea, useAction } from './ui';
 
 export interface FieldDefinition {
@@ -207,8 +208,12 @@ function FieldInput({
     }
 }
 
-function Nested({ children }: { children: ReactNode }) {
-    return <div className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3">{children}</div>;
+function Nested({ children, ...row }: { children: ReactNode } & Partial<SortableRow>) {
+    return (
+        <div {...row} className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3">
+            {children}
+        </div>
+    );
 }
 
 function Choices({ field, value, onChange }: { field: FieldDefinition; value: Json; onChange: (value: Json) => void }) {
@@ -230,19 +235,25 @@ function Choices({ field, value, onChange }: { field: FieldDefinition; value: Js
     );
 }
 
+type Sortable = ReturnType<typeof useSortable>;
+type SortableRow = ReturnType<Sortable['row']>;
+
 function RowTools({
     index,
     count,
+    grip,
     onMove,
     onRemove,
 }: {
     index: number;
     count: number;
+    grip: ReturnType<Sortable['grip']>;
     onMove: (to: number) => void;
     onRemove: () => void;
 }) {
     return (
-        <div className="flex gap-1">
+        <div className="flex items-center gap-1">
+            <DragHandle {...grip} />
             <Button variant="ghost" disabled={index === 0} onClick={() => onMove(index - 1)} aria-label="Move up">
                 ↑
             </Button>
@@ -278,15 +289,18 @@ function Repeater({
     rows: Values[];
     onChange: (rows: Values[]) => void;
 }) {
+    const sort = useSortable((from, to) => onChange(moved(rows, from, to)));
+
     return (
         <div className="flex flex-col gap-2">
             {rows.map((row, index) => (
-                <Nested key={index}>
+                <Nested key={index} {...sort.row(index)}>
                     <div className="mb-2 flex items-center justify-between">
                         <span className="text-xs font-medium text-zinc-500">Row {index + 1}</span>
                         <RowTools
                             index={index}
                             count={rows.length}
+                            grip={sort.grip(index)}
                             onMove={(to) => onChange(moved(rows, index, to))}
                             onRemove={() => onChange(rows.filter((_, at) => at !== index))}
                         />
@@ -323,6 +337,12 @@ function Flexible({
         onChange(next);
     };
 
+    const move = (from: number, to: number) => {
+        setCollapsed(collapsed.map((at) => follow(at, from, to)));
+        onChange(moved(rows, from, to));
+    };
+    const sort = useSortable(move);
+
     return (
         <div className="flex flex-col gap-2">
             {rows.map((row, index) => {
@@ -330,7 +350,11 @@ function Flexible({
                 const closed = collapsed.includes(index);
 
                 return (
-                    <div key={index} className="overflow-hidden rounded-md border border-zinc-200 bg-white">
+                    <div
+                        key={index}
+                        {...sort.row(index)}
+                        className="overflow-hidden rounded-md border border-zinc-200 bg-white"
+                    >
                         <div className="flex items-center justify-between gap-2 border-l-4 border-l-emerald-500 bg-zinc-100 py-1.5 pr-2 pl-3">
                             <button
                                 type="button"
@@ -370,7 +394,8 @@ function Flexible({
                                 <RowTools
                                     index={index}
                                     count={rows.length}
-                                    onMove={(to) => reorder(moved(rows, index, to))}
+                                    grip={sort.grip(index)}
+                                    onMove={(to) => move(index, to)}
                                     onRemove={() => reorder(rows.filter((_, at) => at !== index))}
                                 />
                             </div>
@@ -985,6 +1010,7 @@ function RecordPicker({
     const records = useRecords(chosen, recordPath);
     const [search, setSearch] = useState('');
     const [results, setResults] = useState<Json[]>([]);
+    const sort = useSortable((from, to) => onChange(moved(chosen, from, to)));
 
     useEffect(() => {
         if (search.trim() === '') {
@@ -1010,6 +1036,7 @@ function RecordPicker({
             {chosen.map((id, index) => (
                 <div
                     key={id}
+                    {...sort.row(index)}
                     className="flex items-center justify-between rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm"
                 >
                     <span>{records[id] ? label(records[id]) : `#${id}`}</span>
@@ -1017,6 +1044,7 @@ function RecordPicker({
                         <RowTools
                             index={index}
                             count={chosen.length}
+                            grip={sort.grip(index)}
                             onMove={(to) => onChange(moved(chosen, index, to))}
                             onRemove={() => onChange(chosen.filter((item) => item !== id))}
                         />

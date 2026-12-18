@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, type Json } from '../api';
 import { EntryPicker, FieldSet, MediaPicker, MediaThumb, moved, uploadMedia, useWindowFileDrop } from '../fields';
 import { allows, useSession, languagesOf, useWorkingLanguage } from '../session';
+import { DragHandle, useSortable } from '../sortable';
 import {
     Button,
     Card,
@@ -446,11 +447,16 @@ function MenuItems({
 }) {
     const replace = (index: number, item: Json) =>
         onChange(items.map((existing, at) => (at === index ? item : existing)));
+    const sort = useSortable((from, to) => onChange(moved(items, from, to)));
 
     return (
         <div className="flex flex-col gap-2">
             {items.map((item, index) => (
-                <div key={item.id || index} className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3">
+                <div
+                    key={item.id || index}
+                    {...sort.row(index)}
+                    className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3"
+                >
                     <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
                         <Input
                             placeholder="Label (defaults to the entry's title)"
@@ -470,6 +476,7 @@ function MenuItems({
                             />
                         )}
                         <div className="flex items-center gap-1">
+                            <DragHandle {...sort.grip(index)} />
                             <Button
                                 variant="ghost"
                                 disabled={index === 0}
