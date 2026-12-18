@@ -90,8 +90,10 @@ export function Select({
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState('');
     const [active, setActive] = useState(0);
+    const [alignEnd, setAlignEnd] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     const list = useRef<HTMLUListElement>(null);
+    const searchBox = useRef<HTMLInputElement>(null);
     const id = useId();
 
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -128,8 +130,17 @@ export function Select({
                 0,
             ),
         );
+        // The list is at least 12rem wide, so near the right edge it opens leftwards instead of widening the page.
+        const box = root.current?.getBoundingClientRect();
+        setAlignEnd(!!box && box.left + Math.max(box.width, 192) > document.documentElement.clientWidth - 8);
         setOpen(true);
     };
+
+    useEffect(() => {
+        if (open) {
+            searchBox.current?.focus({ preventScroll: true });
+        }
+    }, [open]);
 
     const choose = (option?: SelectOption) => {
         if (option && !option.disabled) {
@@ -186,10 +197,12 @@ export function Select({
                 </svg>
             </button>
             {open && (
-                <div className="animate-rise-in absolute z-30 mt-1.5 w-full min-w-48 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-zinc-950/10">
+                <div
+                    className={`animate-rise-in absolute z-30 mt-1.5 w-full min-w-48 overflow-hidden ${alignEnd ? 'right-0' : 'left-0'} rounded-xl bg-white shadow-xl ring-1 ring-zinc-950/10`}
+                >
                     <div className="border-b border-zinc-100 p-1.5">
                         <input
-                            autoFocus
+                            ref={searchBox}
                             role="combobox"
                             aria-expanded="true"
                             aria-controls={id}
