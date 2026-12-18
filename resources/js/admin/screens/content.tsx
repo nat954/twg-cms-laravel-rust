@@ -1,7 +1,16 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, type Json } from '../api';
-import { EntryPicker, FieldSet, MediaPicker, MediaThumb, moved, uploadMedia, useWindowFileDrop } from '../fields';
+import {
+    EntryPicker,
+    FieldSet,
+    MediaPicker,
+    MediaThumb,
+    moved,
+    uploadMedia,
+    useRecords,
+    useWindowFileDrop,
+} from '../fields';
 import { allows, useSession, languagesOf, useWorkingLanguage } from '../session';
 import {
     Button,
@@ -439,100 +448,190 @@ function MenuItems({
     items,
     itemFields,
     onChange,
+    nested = false,
 }: {
     items: Json[];
     itemFields: Json[];
     onChange: (items: Json[]) => void;
+    nested?: boolean;
 }) {
     const replace = (index: number, item: Json) =>
         onChange(items.map((existing, at) => (at === index ? item : existing)));
+    const blank = { id: '', label: '', url: '', children: [], fields: {} };
 
     return (
         <div className="flex flex-col gap-2">
-            {items.map((item, index) => (
-                <div key={item.id || index} className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3">
-                    <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-                        <Input
-                            placeholder="Label (defaults to the entry's title)"
-                            value={item.label ?? ''}
-                            onChange={(event) => replace(index, { ...item, label: event.target.value || null })}
-                        />
-                        {item.entry_id ? (
-                            <EntryPicker
-                                value={item.entry_id}
-                                onChange={(entry_id) => replace(index, { ...item, entry_id })}
-                            />
-                        ) : (
-                            <Input
-                                placeholder="URL, such as /contact"
-                                value={item.url ?? ''}
-                                onChange={(event) => replace(index, { ...item, url: event.target.value })}
-                            />
-                        )}
-                        <div className="flex items-center gap-1">
-                            <Button
-                                variant="ghost"
-                                disabled={index === 0}
-                                onClick={() => onChange(moved(items, index, index - 1))}
-                                aria-label="Move up"
-                            >
-                                ↑
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                disabled={index === items.length - 1}
-                                onClick={() => onChange(moved(items, index, index + 1))}
-                                aria-label="Move down"
-                            >
-                                ↓
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                onClick={() => onChange(items.filter((_, at) => at !== index))}
-                                aria-label="Remove"
-                            >
-                                ✕
-                            </Button>
+            {items.length === 0 && !nested && <p className="text-sm text-zinc-500">This menu has no items yet.</p>}
+            {items.map((item, index) => {
+                const children: Json[] = item.children ?? [];
+
+                return (
+                    <div key={item.id || index} className="rounded-md border border-zinc-200 bg-white">
+                        <div className="flex flex-col gap-2 p-3">
+                            <div className="flex items-start gap-2">
+                                <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                                    <MenuItemLink
+                                        item={item}
+                                        onChange={(link) => replace(index, { ...item, ...link })}
+                                    />
+                                    <Input
+                                        aria-label="Label"
+                                        placeholder={item.entry_id ? "Label (defaults to the entry's title)" : 'Label'}
+                                        value={item.label ?? ''}
+                                        onChange={(event) =>
+                                            replace(index, { ...item, label: event.target.value || null })
+                                        }
+                                    />
+                                </div>
+                                <div className="flex items-center gap-1">
+                                    <Button
+                                        variant="ghost"
+                                        disabled={index === 0}
+                                        onClick={() => onChange(moved(items, index, index - 1))}
+                                        aria-label="Move up"
+                                    >
+                                        ↑
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        disabled={index === items.length - 1}
+                                        onClick={() => onChange(moved(items, index, index + 1))}
+                                        aria-label="Move down"
+                                    >
+                                        ↓
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        onClick={() => onChange(items.filter((_, at) => at !== index))}
+                                        aria-label="Remove"
+                                    >
+                                        ✕
+                                    </Button>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                                <Checkbox
+                                    label="Open in a new tab"
+                                    checked={item.target === '_blank'}
+                                    onChange={(on) => replace(index, { ...item, target: on ? '_blank' : null })}
+                                />
+                                <button
+                                    type="button"
+                                    className="cursor-pointer text-sm font-medium text-emerald-800 hover:underline"
+                                    onClick={() => replace(index, { ...item, children: [...children, blank] })}
+                                >
+                                    + Add sub-item
+                                </button>
+                            </div>
+                            {itemFields.length > 0 && (
+                                <FieldSet
+                                    fields={itemFields}
+                                    values={item.fields ?? {}}
+                                    onChange={(fields) => replace(index, { ...item, fields })}
+                                />
+                            )}
                         </div>
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-4">
-                        <Checkbox
-                            label="Open in a new tab"
-                            checked={item.target === '_blank'}
-                            onChange={(on) => replace(index, { ...item, target: on ? '_blank' : null })}
-                        />
-                        {!item.entry_id && (
-                            <div className="w-64">
-                                <EntryPicker
-                                    value={null}
-                                    onChange={(entry_id) => replace(index, { ...item, entry_id, url: null })}
+                        {children.length > 0 && (
+                            <div className="rounded-b-md border-t border-zinc-200 bg-zinc-50 py-3 pr-3 pl-6">
+                                <MenuItems
+                                    nested
+                                    items={children}
+                                    itemFields={itemFields}
+                                    onChange={(next) => replace(index, { ...item, children: next })}
                                 />
                             </div>
                         )}
                     </div>
-                    {itemFields.length > 0 && (
-                        <div className="mt-3">
-                            <FieldSet
-                                fields={itemFields}
-                                values={item.fields ?? {}}
-                                onChange={(fields) => replace(index, { ...item, fields })}
-                            />
-                        </div>
-                    )}
-                    <div className="mt-3 border-l-2 border-zinc-200 pl-3">
-                        <MenuItems
-                            items={item.children ?? []}
-                            itemFields={itemFields}
-                            onChange={(children) => replace(index, { ...item, children })}
-                        />
-                    </div>
+                );
+            })}
+            {!nested && (
+                <div>
+                    <Button onClick={() => onChange([...items, blank])}>+ Add item</Button>
                 </div>
-            ))}
-            <div>
-                <Button onClick={() => onChange([...items, { id: '', label: '', url: '', children: [], fields: {} }])}>
-                    + Add item
+            )}
+        </div>
+    );
+}
+
+const entryPath = (id: number) => `/entries/${id}`;
+
+/** One box that finds an entry to link to, or takes a typed address. */
+function MenuItemLink({ item, onChange }: { item: Json; onChange: (link: Json) => void }) {
+    const records = useRecords(item.entry_id ? [item.entry_id] : [], entryPath);
+    const [results, setResults] = useState<Json[]>([]);
+    const [open, setOpen] = useState(false);
+    const typed: string = item.url ?? '';
+    const searching = open && typed.trim() !== '' && !/^([/#?]|[a-z][a-z0-9+.-]*:)/i.test(typed.trim());
+
+    useEffect(() => {
+        if (!searching) {
+            setResults([]);
+
+            return;
+        }
+
+        let current = true;
+        const timer = window.setTimeout(() => {
+            void api('GET', `/entries?search=${encodeURIComponent(typed)}&per_page=8`).then(
+                (loaded) => current && setResults(loaded.data),
+            );
+        }, 200);
+
+        return () => {
+            current = false;
+            window.clearTimeout(timer);
+        };
+    }, [searching, typed]);
+
+    if (item.entry_id) {
+        const entry = records[item.entry_id];
+
+        return (
+            <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-zinc-300 bg-zinc-50 py-0.5 pr-1 pl-3 text-sm">
+                <span className="truncate">
+                    {entry ? entry.title : `#${item.entry_id}`}
+                    {entry && <span className="text-zinc-500"> · {entry.post_type}</span>}
+                </span>
+                <Button variant="ghost" onClick={() => onChange({ entry_id: null, url: '' })} aria-label="Change link">
+                    ✕
                 </Button>
             </div>
+        );
+    }
+
+    return (
+        <div className="relative">
+            <Input
+                aria-label="Link"
+                placeholder="Search pages and posts, or type a URL"
+                value={typed}
+                onFocus={() => setOpen(true)}
+                onBlur={() => setOpen(false)}
+                onChange={(event) => {
+                    setOpen(true);
+                    onChange({ url: event.target.value });
+                }}
+            />
+            {searching && results.length > 0 && (
+                <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-zinc-200 bg-white shadow-lg">
+                    {results.map((entry) => (
+                        <li key={entry.id}>
+                            <button
+                                type="button"
+                                className="flex w-full cursor-pointer justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-zinc-50"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => {
+                                    setOpen(false);
+                                    onChange({ entry_id: entry.id, url: null });
+                                }}
+                            >
+                                <span className="truncate">{entry.title}</span>
+                                <span className="shrink-0 text-zinc-500">{entry.post_type}</span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </div>
     );
 }
