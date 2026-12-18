@@ -22,6 +22,7 @@ import {
     confirmAction,
 } from '../ui';
 import { StatusBadge } from './entries';
+import { SetupGuide } from './setup';
 
 export function Dashboard() {
     const session = useSession();
@@ -43,6 +44,7 @@ export function Dashboard() {
     return (
         <div className="flex flex-col gap-4">
             <PageHeader title={`Welcome back, ${session.user.name}`} description={session.general.site_name} />
+            <SetupGuide setup={data.data.setup} />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map(([label, value]) => (
                     <div key={label} className="rounded-lg border border-zinc-200 bg-white p-4">

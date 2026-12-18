@@ -301,12 +301,15 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
             <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
                 <div className="flex min-w-0 flex-col gap-4">
                     <Card>
-                        <Input
-                            className="text-lg font-semibold"
-                            placeholder="Title"
-                            value={entry.title}
-                            onChange={(event) => set({ title: event.target.value })}
-                        />
+                        <Labeled label={`${type.singular_name} name`}>
+                            <Input
+                                className="text-lg font-semibold"
+                                aria-label={`${type.singular_name} name`}
+                                placeholder={`Name this ${type.singular_name.toLowerCase()}`}
+                                value={entry.title}
+                                onChange={(event) => set({ title: event.target.value })}
+                            />
+                        </Labeled>
                         {main.filter((group) => group.position === 'acf_after_title').map(groupCard)}
                         <RichText tall value={entry.content ?? ''} onChange={(content) => set({ content })} />
                     </Card>
@@ -411,7 +414,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                                 ))}
                             </Select>
                         </Labeled>
-                        <Labeled label="Slug" hint="Leave blank to make one from the title.">
+                        <Labeled label="Slug" hint="Leave blank to make one from the name.">
                             <Input value={entry.slug ?? ''} onChange={(event) => set({ slug: event.target.value })} />
                         </Labeled>
                         <Labeled

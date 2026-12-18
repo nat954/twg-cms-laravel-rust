@@ -177,6 +177,19 @@ function EnvironmentSwitcher({ session }: { session: Session }) {
     );
 }
 
+/** Says on every screen of an environment that edits here stay off the live site. */
+function EnvironmentBanner({ name }: { name: string }) {
+    return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
+            <span className="font-semibold">You are in {name}.</span>
+            <span>Edits here stay on this copy until they are pushed to live.</span>
+            <Link href="/admin/environments" className="font-medium underline-offset-2 hover:underline">
+                Where this copy stands
+            </Link>
+        </div>
+    );
+}
+
 /** Picks the language the admin works in, on sites with several. */
 function LanguageSwitcher() {
     const languages = languagesOf(useSession());
@@ -238,7 +251,14 @@ function Shell({ session }: { session: Session }) {
             ],
         ],
         [
-            'Structure',
+            'SEO',
+            [
+                { label: 'SEO settings', href: '/admin/seo', icon: 'search', needs: 'seo.manage' },
+                { label: 'Redirects', href: '/admin/redirects', icon: 'redirect', needs: 'seo.manage' },
+            ],
+        ],
+        [
+            'Build',
             [
                 { label: 'Field groups', href: '/admin/field-groups', icon: 'fields', needs: 'fields.manage' },
                 { label: 'Post types', href: '/admin/post-types', icon: 'cube', needs: 'post_types.manage' },
@@ -247,19 +267,17 @@ function Shell({ session }: { session: Session }) {
             ],
         ],
         [
-            'SEO',
-            [
-                { label: 'SEO settings', href: '/admin/seo', icon: 'search', needs: 'seo.manage' },
-                { label: 'Redirects', href: '/admin/redirects', icon: 'redirect', needs: 'seo.manage' },
-            ],
-        ],
-        [
-            'Access',
+            'People',
             [
                 { label: 'Users', href: '/admin/users', icon: 'users', needs: 'users.view' },
                 { label: 'Roles', href: '/admin/roles', icon: 'shield', needs: 'roles.manage' },
-                { label: 'API keys', href: '/admin/api-keys', icon: 'key' },
+            ],
+        ],
+        [
+            'Site',
+            [
                 { label: 'Settings', href: '/admin/settings', icon: 'cog', needs: 'settings.manage' },
+                { label: 'API keys', href: '/admin/api-keys', icon: 'key' },
                 {
                     label: 'Environments',
                     href: '/admin/environments',
@@ -286,7 +304,7 @@ function Shell({ session }: { session: Session }) {
             .join('');
 
     return (
-        <div className="min-h-screen bg-zinc-50 text-zinc-900 lg:flex">
+        <div className="min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 lg:flex">
             <Head title="Admin" />
             <aside
                 className={`${open ? 'flex' : 'hidden'} w-full shrink-0 flex-col bg-zinc-950 text-zinc-400 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64`}
@@ -390,12 +408,13 @@ function Shell({ session }: { session: Session }) {
                     >
                         <Icon name="menu" />
                     </button>
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
                         <SiteSwitcher session={session} />
                         <EnvironmentSwitcher session={session} />
                         <LanguageSwitcher />
                     </div>
                 </header>
+                {session.site.environment && <EnvironmentBanner name={session.site.environment} />}
                 <main className="animate-rise-in mx-auto max-w-6xl p-4 sm:p-8" key={path}>
                     <Screen path={path} session={session} />
                 </main>
