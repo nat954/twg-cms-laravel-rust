@@ -1,7 +1,10 @@
 import { Form, Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import { Captcha, type CaptchaWidget } from '../../admin/captcha';
 
 export default function Login() {
-    const { name } = usePage<{ name: string }>().props;
+    const { name, captcha } = usePage<{ name: string; captcha: CaptchaWidget }>().props;
+    const [attempt, setAttempt] = useState(0);
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-zinc-950 bg-[radial-gradient(ellipse_at_top,var(--color-emerald-900),transparent_60%)] p-6">
@@ -17,6 +20,7 @@ export default function Login() {
                     action="/admin/login"
                     method="post"
                     resetOnError={['password']}
+                    onFinish={() => setAttempt((count) => count + 1)}
                     className="mt-6 flex flex-col gap-4"
                 >
                     {({ errors, processing }) => (
@@ -57,6 +61,10 @@ export default function Login() {
                                 />
                                 Keep me signed in
                             </label>
+                            <Captcha widget={captcha} attempt={attempt} />
+                            {errors.captcha_token && (
+                                <span className="-mt-2 text-xs text-red-700">{errors.captcha_token}</span>
+                            )}
                             <button
                                 type="submit"
                                 disabled={processing}

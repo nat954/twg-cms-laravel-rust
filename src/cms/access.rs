@@ -44,6 +44,10 @@ pub const CAPABILITIES: &[(&str, &str)] = &[
     ("roles.manage", "Manage roles and their capabilities"),
     ("tokens.manage", "Manage every user's API tokens and keys"),
     ("settings.manage", "Manage site settings and the cache"),
+    (
+        "security.manage",
+        "Manage login lockouts, blocked addresses, and captchas",
+    ),
 ];
 
 pub struct DefaultRole {
