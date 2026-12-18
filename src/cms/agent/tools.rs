@@ -528,6 +528,53 @@ pub static TOOLS: &[Tool] = &[
         "Deletes a term. Entries filed under it lose it.",
         id_only(),
     ),
+    // Files handed over to work with
+    tool!(
+        "list_files", Reads, "GET" "/agent/files", "agent.use",
+        "Lists the files the current user has handed over to work with: uploads, chat attachments, and the files unpacked from zip archives. They wait here for a week and are not in the media library until add_files_to_media puts them there.",
+        with_paging(json!({ "archive": text("Only files unpacked from the zip archive of this name.") })),
+    ),
+    tool!(
+        "read_file", Reads, "GET" "/agent/files/{id}", "agent.use",
+        "One handed-over file's details and, for a text file such as CSV, JSON, or Markdown, its lines. Read a long file in parts with from_line. Images and other binary files have no text to read.",
+        object(
+            json!({
+                "id": number("The file's ID."),
+                "from_line": number("The first line to return, counted from 1."),
+                "lines": number("How many lines to return: 200 unless you say, 2000 at most."),
+            }),
+            &["id"],
+        ),
+    ),
+    tool!(
+        "upload_file", Writes, "POST" "/agent/files", "agent.use",
+        "Hands over a small file by writing its content here, so it can be read or added to the media library. A zip archive is unpacked into its files. For anything large, or any zip or image of real size, do not paste it here: send it as a multipart POST, field `file`, to `/api/mcp/files` on this server with the same Authorization header, for example `curl -H \"Authorization: Bearer $KEY\" -F file=@photos.zip https://the-site/api/mcp/files`. That accepts up to 512 MB and answers with the same list of files.",
+        object(
+            json!({
+                "name": text("The file's name with its extension, such as `people.csv`."),
+                "content": text("The file's content."),
+                "encoding": text("How the content is written: `text` (the default) or `base64`."),
+            }),
+            &["name", "content"],
+        ),
+    ),
+    tool!(
+        "add_files_to_media", Writes, "POST" "/agent/files/media", "media.upload",
+        "Adds handed-over files to the media library, and answers with each new media item's ID and URL, and with the files that were refused and why. Images (JPEG, PNG, GIF, WebP, AVIF), PDF, MP4, WebM, and MP3 can be added. Name the files, or name an archive to add everything unpacked from it. Files leave the handed-over list once added. Use update_media afterwards to give an item its alt text.",
+        object(
+            json!({
+                "files": { "type": "array", "items": { "type": "integer" }, "description": "The IDs of the files to add." },
+                "archive": text("Add every file unpacked from the zip archive of this name instead."),
+                "keep": { "type": "boolean", "description": "Keep the files in the handed-over list afterwards." },
+            }),
+            &[],
+        ),
+    ),
+    tool!(
+        "delete_file", Writes, "DELETE" "/agent/files/{id}", "agent.use",
+        "Throws away a handed-over file. This does not touch the media library.",
+        id_only(),
+    ),
     // Media
     tool!(
         "list_media", Reads, "GET" "/media", "media.view",

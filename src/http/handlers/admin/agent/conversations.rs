@@ -50,7 +50,7 @@ fn shown(conversation: &AgentConversation) -> Value {
         .messages
         .iter()
         .map(|turn| match turn {
-            Turn::User { text } => json!({ "role": "user", "text": text }),
+            Turn::User { text, files } => json!({ "role": "user", "text": text, "files": files }),
             Turn::Assistant { text, calls, .. } => json!({ "role": "assistant", "text": text, "calls": calls }),
             Turn::Tool { results } => json!({
                 "role": "tool",

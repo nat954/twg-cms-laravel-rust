@@ -2,6 +2,7 @@
 //! with AI clients that connect over MCP.
 
 pub mod assistant;
+pub mod files;
 pub mod providers;
 pub mod settings;
 pub mod tools;
@@ -27,6 +28,7 @@ pub async fn complete(system: &str, prompt: &str) -> laravel::Result<Result<Stri
 
     let turns = [Turn::User {
         text: prompt.to_owned(),
+        files: Vec::new(),
     }];
 
     Ok(providers::chat(&connection, &model, system, &turns, &[])

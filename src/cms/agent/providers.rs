@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::settings::{Connection, Wire};
 use super::tools::Tool;
-use crate::models::{ToolCall, Turn};
+use crate::models::{ToolCall, Turn, said};
 
 const ANTHROPIC_VERSION: &str = "2026-10-21";
 const MOST_OUTPUT_TOKENS: u32 = 16_000;
@@ -93,7 +93,7 @@ async fn anthropic(
     let messages: Vec<Value> = turns
         .iter()
         .map(|turn| match turn {
-            Turn::User { text } => json!({ "role": "user", "content": text }),
+            Turn::User { text, files } => json!({ "role": "user", "content": said(text, files) }),
             Turn::Assistant {
                 provider, native, ..
             } if provider == connection.provider.id && native.is_array() => {
@@ -194,7 +194,7 @@ async fn open_ai(connection: &Connection, model: &str, system: &str, turns: &[Tu
 
     for turn in turns {
         match turn {
-            Turn::User { text } => messages.push(json!({ "role": "user", "content": text })),
+            Turn::User { text, files } => messages.push(json!({ "role": "user", "content": said(text, files) })),
             Turn::Assistant { provider, native, .. } if provider == connection.provider.id && native.is_object() => {
                 messages.push(native.clone())
             }
@@ -280,7 +280,7 @@ async fn ollama(connection: &Connection, model: &str, system: &str, turns: &[Tur
 
     for turn in turns {
         match turn {
-            Turn::User { text } => messages.push(json!({ "role": "user", "content": text })),
+            Turn::User { text, files } => messages.push(json!({ "role": "user", "content": said(text, files) })),
             Turn::Assistant { text, calls, .. } => {
                 let mut message = json!({ "role": "assistant", "content": text });
 

@@ -3,6 +3,7 @@
 
 pub mod approvals;
 pub mod conversations;
+pub mod files;
 pub mod messages;
 pub mod models;
 pub mod settings;
@@ -46,7 +47,7 @@ async fn own(request: &Request, user: &User) -> laravel::Result<AgentConversatio
 
 /// What the person just did in a conversation.
 enum Step {
-    Said(String),
+    Said { text: String, files: Vec<String> },
     Decided { allowed: bool },
 }
 
@@ -70,7 +71,7 @@ fn streaming(
             };
 
             match step {
-                Step::Said(text) => assistant.hear(&mut conversation, text).await,
+                Step::Said { text, files } => assistant.hear(&mut conversation, text, files).await,
                 Step::Decided { allowed } => assistant.resume(&mut conversation, allowed).await,
             }
         })

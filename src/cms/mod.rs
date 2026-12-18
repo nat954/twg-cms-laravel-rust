@@ -6,6 +6,7 @@ pub mod fields;
 pub mod images;
 pub mod install;
 pub mod languages;
+pub mod library;
 pub mod live;
 pub mod location;
 pub mod revisions;

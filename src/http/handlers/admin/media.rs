@@ -1,6 +1,6 @@
 use laravel::http::middleware::LimitUploads;
 use laravel::http::{NoContent, UploadedFile};
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::validation::invalid;
@@ -9,23 +9,11 @@ use serde_json::{Value, json};
 use super::Listing;
 use crate::cms::content::{self, media_json};
 use crate::cms::images;
-use crate::cms::sites;
+use crate::cms::library::{self, Details};
 use crate::models::{Media, User};
 
-const ALLOWED_TYPES: &[&str] = &[
-    "image/jpeg",
-    "image/png",
-    "image/gif",
-    "image/webp",
-    "image/avif",
-    "application/pdf",
-    "video/mp4",
-    "video/webm",
-    "audio/mpeg",
-];
-
 pub fn upload_limit() -> LimitUploads {
-    LimitUploads::megabytes(64)
+    LimitUploads::megabytes(library::LARGEST_MEGABYTES)
 }
 
 #[laravel::query]
@@ -87,45 +75,25 @@ pub async fn store(
     let Some(mime_type) = upload
         .file
         .content_type()
-        .filter(|mime| ALLOWED_TYPES.contains(mime))
-        .map(str::to_owned)
+        .filter(|mime| library::ALLOWED_TYPES.contains(mime))
     else {
         invalid!(file => "This type of file cannot be uploaded.");
     };
 
-    let filename = display_name(upload.file.client_name());
-    let size = i64::try_from(upload.file.size()).unwrap_or(i64::MAX);
-    let dimensions = imagesize::size(upload.file.path())
-        .ok()
-        .filter(|_| mime_type.starts_with("image/"));
-
-    let now = laravel::now();
-    let directory = match sites::current() {
-        site if site.is_empty() => format!("media/{}/{:02}", now.year(), now.month()),
-        site => format!("{}/media/{}/{:02}", sites::media_root(&site), now.year(), now.month()),
-    };
-    let original = if images::resizable(&mime_type) {
-        tokio::fs::read(upload.file.path()).await?
+    // Only an image is read into memory, to measure and resize it...
+    let contents = if mime_type.starts_with("image/") {
+        upload.file.bytes().await?
     } else {
         Vec::new()
     };
-    let path = upload.file.store(&directory).disk("public").await?;
-    let sizes = images::generate("public", &path, &mime_type, original).await?;
-
-    let media = create!(Media {
-        disk: "public",
-        path,
-        filename,
-        mime_type,
-        size,
-        width: dimensions.and_then(|size| i32::try_from(size.width).ok()),
-        height: dimensions.and_then(|size| i32::try_from(size.height).ok()),
+    let path = upload.file.store(library::directory()).disk("public").await?;
+    let details = Details {
+        filename: library::display_name(upload.file.client_name()),
         alt: upload.alt.clone(),
         title: upload.title.clone(),
         uploaded_by: user.id,
-        sizes,
-    })
-    .await?;
+    };
+    let media = library::record(path, mime_type, contents, details).await?;
 
     Ok((StatusCode::CREATED, Json(json!({ "data": media_json(&media).await? }))))
 }
@@ -158,20 +126,4 @@ pub async fn destroy(media: Media) -> laravel::Result<NoContent> {
     content::changed("media", "deleted", id, None).await?;
 
     Ok(NoContent)
-}
-
-/// The uploaded name, kept only as a label: no directories, no control characters.
-fn display_name(client_name: &str) -> String {
-    let name = client_name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let name: String = name
-        .chars()
-        .filter(|character| !character.is_control())
-        .take(200)
-        .collect();
-
-    if name.trim().is_empty() {
-        "file".to_owned()
-    } else {
-        name.trim().to_owned()
-    }
 }

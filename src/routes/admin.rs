@@ -143,6 +143,15 @@ pub fn routes(route: &mut Router) {
             route.post("/agent/conversations/{conversation}/messages", agent::messages::store);
             route.post("/agent/conversations/{conversation}/approvals", agent::approvals::store);
             route.post("/agent/transcriptions", agent::transcriptions::store);
+            route.get("/agent/files", agent::files::index);
+            route
+                .post("/agent/files", agent::files::store)
+                .middleware(agent::files::upload_limit());
+            route
+                .post("/agent/files/media", agent::files::media::store)
+                .middleware(can("media.upload"));
+            route.get("/agent/files/{file}", agent::files::show);
+            route.delete("/agent/files/{file}", agent::files::destroy);
         });
 
         route.middleware(can("settings.manage")).group(|route| {

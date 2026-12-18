@@ -26,15 +26,20 @@ pub struct Assistant<'a> {
 }
 
 impl Assistant<'_> {
-    /// Takes what the person said and works on it.
-    pub async fn hear(&self, conversation: &mut AgentConversation, text: String) -> laravel::Result<()> {
+    /// Takes what the person said, and the files they handed over with it, and works on it.
+    pub async fn hear(
+        &self,
+        conversation: &mut AgentConversation,
+        text: String,
+        files: Vec<String>,
+    ) -> laravel::Result<()> {
         // Saying something else instead of answering "may I delete this?" means no.
         self.settle(conversation, false).await?;
 
         if conversation.messages.is_empty() {
             conversation.title = title_from(&text);
         }
-        conversation.messages.push(Turn::User { text });
+        conversation.messages.push(Turn::User { text, files });
         self.save(conversation, Vec::new()).await?;
 
         self.work(conversation).await
