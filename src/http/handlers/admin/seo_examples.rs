@@ -80,7 +80,7 @@ pub async fn store(Valid(input): Valid<Example>) -> laravel::Result<Json<Value>>
                 None => Page {
                     title: &general.site_name,
                     excerpt: None,
-                    content: "",
+                    body: String::new(),
                     post_type: "page",
                     path: "/".to_owned(),
                     is_front_page: true,

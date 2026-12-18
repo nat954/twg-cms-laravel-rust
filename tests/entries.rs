@@ -9,7 +9,7 @@ async fn editors_create_pages_with_a_slug_and_path(app: Application) -> laravel:
     let response = app
         .post("/api/v1/admin/entries")
         .token(token_for(&editor).await?)
-        .json(json!({ "post_type": "page", "title": "About Us", "status": "published", "content": "<p>Hello</p>" }))
+        .json(json!({ "post_type": "page", "title": "About Us", "status": "published" }))
         .await;
 
     response

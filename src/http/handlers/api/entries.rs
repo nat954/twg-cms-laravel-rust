@@ -72,9 +72,8 @@ pub async fn index(
         };
 
         if let Some(search) = &filters.search {
-            query = query.filter(
-                Entry::title.contains(search) | Entry::content.contains(search) | Entry::excerpt.contains(search),
-            );
+            query =
+                query.filter(Entry::title.contains(search) | Entry::excerpt.contains(search) | in_field_text(search));
         }
         if let Some(slug) = &filters.slug {
             query = query.filter(Entry::slug.eq(slug));
@@ -296,4 +295,18 @@ async fn public_post_type(slug: &str) -> laravel::Result<PostType> {
 
 fn ids(list: &str) -> Vec<u64> {
     list.split(',').filter_map(|id| id.trim().parse().ok()).collect()
+}
+
+/// Matches entries with the search words inside any custom field's text.
+fn in_field_text(search: &str) -> db::Condition {
+    let pattern = format!(
+        "%{}%",
+        search.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+    );
+
+    db::raw!(
+        "EXISTS (SELECT 1 FROM jsonb_path_query(entries.fields, 'strict $.**') AS value \
+         WHERE jsonb_typeof(value) = 'string' AND value #>> ARRAY[]::text[] ILIKE {pattern}::text)"
+    )
+    .into()
 }

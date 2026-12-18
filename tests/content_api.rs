@@ -1,5 +1,5 @@
 use app::models::User;
-use app::testing::{content_key_for, token_for};
+use app::testing::{add_body_field, content_key_for, token_for};
 use laravel::testing::prelude::*;
 
 async fn publish(app: &Application, token: &str, entry: serde_json::Value) -> u64 {
@@ -218,11 +218,17 @@ async fn listings_paginate_search_and_sort(app: Application) -> laravel::Result<
     let token = token_for(&editor).await?;
     let key = content_key_for(&editor).await?;
 
-    for title in ["Apples", "Bananas", "Cherries"] {
+    add_body_field("post").await?;
+
+    for (title, body) in [
+        ("Apples", "Crisp and red."),
+        ("Bananas", "Ripe and yellow."),
+        ("Cherries", "Small and sweet."),
+    ] {
         publish(
             &app,
             &token,
-            json!({ "post_type": "post", "title": title, "status": "published" }),
+            json!({ "post_type": "post", "title": title, "status": "published", "fields": { "body": body } }),
         )
         .await;
     }
@@ -245,7 +251,19 @@ async fn listings_paginate_search_and_sort(app: Application) -> laravel::Result<
         .token(&key)
         .await
         .assert_json_count_at("data", 1)
-        .assert_json_path("data.0.title", "Bananas");
+        .assert_json_path("data.0.title", "Bananas")
+        .assert_json_missing_path("data.0.content");
+
+    app.get("/api/v1/entries/post?search=SWEET")
+        .token(&key)
+        .await
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.title", "Cherries");
+
+    app.get("/api/v1/entries/post?search=body")
+        .token(&key)
+        .await
+        .assert_json_count_at("data", 0);
 
     app.get("/api/v1/entries/secret-type")
         .token(&key)

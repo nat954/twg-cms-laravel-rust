@@ -1,12 +1,12 @@
-//! SEO fields written by the site's configured AI model from an entry's content.
+//! SEO fields written by the site's configured AI model from an entry's custom fields.
 
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::cms::agent;
 use crate::cms::seo::{SeoSettings, strip_html, truncate};
 use crate::cms::settings::General;
+use crate::cms::{agent, fields};
 use crate::models::Setting;
 
 const TITLE_LIMIT: usize = 60;
@@ -29,7 +29,6 @@ pub struct Subject {
     post_type: Option<String>,
     title: Option<String>,
     slug: Option<String>,
-    content: Option<String>,
     excerpt: Option<String>,
     #[serde(default)]
     fields: Value,
@@ -95,36 +94,13 @@ fn prompt(subject: &Subject, general: &General, title_room: usize) -> String {
         lines.push(format!("Excerpt: {excerpt}"));
     }
 
-    let content = strip_html(subject.content.as_deref().unwrap_or_default());
-    if !content.is_empty() {
-        lines.push(format!("\nPage content:\n{}", truncate(&content, 6000)));
-    }
-
-    let mut fields = Vec::new();
-    field_text("", &subject.fields, &mut fields);
-    if !fields.is_empty() {
-        lines.push(format!("\nCustom fields:\n{}", truncate(&fields.join("\n"), 6000)));
+    let writing: Vec<String> = fields::writing(&subject.fields)
+        .into_iter()
+        .map(|(name, text)| format!("{name}: {}", strip_html(text)))
+        .collect();
+    if !writing.is_empty() {
+        lines.push(format!("\nPage content:\n{}", truncate(&writing.join("\n"), 12000)));
     }
 
     lines.join("\n")
-}
-
-/// Collects the writing inside custom field values, however deeply repeaters
-/// and layouts nest it. Numbers are skipped: they are mostly media and entry IDs.
-fn field_text(name: &str, value: &Value, lines: &mut Vec<String>) {
-    match value {
-        Value::String(text) => {
-            let text = strip_html(text);
-
-            if text.split_whitespace().count() > 1 {
-                lines.push(format!("{name}: {text}"));
-            }
-        }
-        Value::Array(items) => items.iter().for_each(|item| field_text(name, item, lines)),
-        Value::Object(map) => map
-            .iter()
-            .filter(|(key, _)| key.as_str() != "acf_fc_layout")
-            .for_each(|(key, value)| field_text(key, value, lines)),
-        _ => {}
-    }
 }

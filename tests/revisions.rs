@@ -1,16 +1,17 @@
 use app::models::{Revision, User};
-use app::testing::token_for;
+use app::testing::{add_body_field, token_for};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn each_content_change_is_kept_and_can_be_restored(app: Application) -> laravel::Result<()> {
     let editor = User::factory().editor().create().await?;
     let token = token_for(&editor).await?;
+    add_body_field("page").await?;
 
     let id = app
         .post("/api/v1/admin/entries")
         .token(&token)
-        .json(json!({ "post_type": "page", "title": "First title", "content": "<p>First draft.</p>" }))
+        .json(json!({ "post_type": "page", "title": "First title", "fields": { "body": "<p>First draft.</p>" } }))
         .await
         .json()["data"]["id"]
         .as_u64()
@@ -18,7 +19,7 @@ async fn each_content_change_is_kept_and_can_be_restored(app: Application) -> la
 
     app.put(format!("/api/v1/admin/entries/{id}"))
         .token(&token)
-        .json(json!({ "title": "Second title", "content": "<p>Second draft.</p>" }))
+        .json(json!({ "title": "Second title", "fields": { "body": "<p>Second draft.</p>" } }))
         .await
         .assert_ok();
 
@@ -45,14 +46,14 @@ async fn each_content_change_is_kept_and_can_be_restored(app: Application) -> la
         .token(&token)
         .await
         .assert_ok()
-        .assert_json_path("data.content", "<p>First draft.</p>");
+        .assert_json_path("data.fields.body", "<p>First draft.</p>");
 
     app.post(format!("/api/v1/admin/revisions/{first}/restoration"))
         .token(&token)
         .await
         .assert_ok()
         .assert_json_path("data.title", "First title")
-        .assert_json_path("data.content", "<p>First draft.</p>")
+        .assert_json_path("data.fields.body", "<p>First draft.</p>")
         .assert_json_path("data.menu_order", 4);
 
     app.get(format!("/api/v1/admin/entries/{id}/revisions"))

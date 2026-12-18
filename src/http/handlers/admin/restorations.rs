@@ -14,7 +14,6 @@ pub async fn store(Authenticated(user): Authenticated<User>, revision: Revision)
     entry
         .update()
         .title(&revision.title)
-        .content(revision.content.clone())
         .excerpt(revision.excerpt.clone())
         .fields(revision.fields.clone())
         .seo(revision.seo.clone())

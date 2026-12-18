@@ -39,7 +39,7 @@ pub async fn defaults() -> laravel::Result<()> {
             hierarchical: true,
             has_archive: false,
             is_system: true,
-            supports: supports(&["title", "editor", "excerpt", "thumbnail", "template", "parent"]),
+            supports: supports(&["title", "excerpt", "thumbnail", "template", "parent"]),
             menu_position: 10,
         })
         .await?;
@@ -53,7 +53,7 @@ pub async fn defaults() -> laravel::Result<()> {
             icon: "pencil",
             rewrite_slug: "blog",
             is_system: true,
-            supports: supports(&["title", "editor", "excerpt", "thumbnail", "author"]),
+            supports: supports(&["title", "excerpt", "thumbnail", "author"]),
             menu_position: 11,
         })
         .await?;

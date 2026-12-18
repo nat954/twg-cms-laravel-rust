@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::Listing;
 use crate::cms::content::{self, Presenter, media_json, normalize_path, path_for};
+use crate::cms::fields;
 use crate::cms::seo::{self, EntrySeo, SeoSettings};
 use crate::models::{Entry, Media, Redirect as UrlRedirect, Setting};
 
@@ -44,9 +45,10 @@ pub struct Analysis {
     language: Option<String>,
     title: Option<String>,
     slug: Option<String>,
-    content: Option<String>,
     excerpt: Option<String>,
     featured_media_id: Option<u64>,
+    #[serde(default)]
+    fields: Value,
     #[serde(default)]
     seo: Value,
 }
@@ -57,10 +59,10 @@ pub async fn analyze(Valid(input): Valid<Analysis>) -> laravel::Result<Json<Valu
     let seo = super::submitted::<EntrySeo>(&input.seo).unwrap_or_default().cleaned();
     let title = input.title.as_deref().unwrap_or_default();
     let slug = input.slug.as_deref().unwrap_or_default();
-    let content = input.content.as_deref().unwrap_or_default();
+    let body = fields::body(&input.fields);
 
     Ok(Json(json!({
-        "data": seo::analyze(title, slug, content, &seo),
+        "data": seo::analyze(title, slug, &body, &seo),
         "preview": preview(&input, &seo).await?,
     })))
 }
@@ -118,7 +120,7 @@ async fn preview(input: &Analysis, seo: &EntrySeo) -> laravel::Result<Value> {
         &seo::Page {
             title,
             excerpt: input.excerpt.as_deref(),
-            content: input.content.as_deref().unwrap_or_default(),
+            body: fields::body(&input.fields),
             post_type,
             path,
             is_front_page: input.id.is_some() && presenter.general.front_page_id == input.id,

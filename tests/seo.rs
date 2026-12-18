@@ -1,6 +1,6 @@
 use app::cms::seo::on_host_form;
 use app::models::User;
-use app::testing::{content_key_for, token_for};
+use app::testing::{add_body_field, content_key_for, token_for};
 use laravel::testing::prelude::*;
 
 async fn admin() -> laravel::Result<(String, String)> {
@@ -12,6 +12,7 @@ async fn admin() -> laravel::Result<(String, String)> {
 #[laravel::test]
 async fn entries_carry_the_head_a_frontend_renders(app: Application) -> laravel::Result<()> {
     let (token, key) = admin().await?;
+    add_body_field("page").await?;
 
     app.put("/api/v1/admin/settings")
         .token(&token)
@@ -35,7 +36,7 @@ async fn entries_carry_the_head_a_frontend_renders(app: Application) -> laravel:
             "title": "Fencing",
             "parent_id": services,
             "status": "published",
-            "content": "<p>We build <strong>fences</strong> that last.</p>",
+            "fields": { "body": "<p>We build <strong>fences</strong> that last.</p>" },
         }))
         .await
         .assert_created();
@@ -225,7 +226,7 @@ async fn content_analysis_scores_a_draft(app: Application) -> laravel::Result<()
     let weak = app
         .post("/api/v1/admin/seo/analyze")
         .token(&token)
-        .json(json!({ "title": "Hello", "slug": "", "content": "<p>Short.</p>" }))
+        .json(json!({ "title": "Hello", "slug": "", "fields": { "body": "<p>Short.</p>" } }))
         .await
         .assert_ok()
         .json()["data"]["score"]
@@ -238,7 +239,7 @@ async fn content_analysis_scores_a_draft(app: Application) -> laravel::Result<()
         .json(json!({
             "title": "Rural fencing for lifestyle blocks",
             "slug": "rural-fencing",
-            "content": "<p>Rural fencing keeps stock in.</p><h2>Why rural fencing matters</h2><p><a href=\"/contact\">Talk to us</a> or read <a href=\"https://example.com\">more</a>.</p>",
+            "fields": { "body": "<p>Rural fencing keeps stock in.</p><h2>Why rural fencing matters</h2><p><a href=\"/contact\">Talk to us</a> or read <a href=\"https://example.com\">more</a>.</p>" },
             "seo": {
                 "focus_keyword": "rural fencing",
                 "description": "Rural fencing built to last, from post and rail to deer netting, by a local team that knows the land.",
@@ -292,7 +293,7 @@ async fn the_editor_previews_an_unsaved_entry(app: Application) -> laravel::Resu
         .json(json!({
             "post_type": "post",
             "title": "Spring News",
-            "content": "<p>All the news from spring.</p>",
+            "fields": { "summary": "<p>All the news from spring.</p>" },
             "seo": { "og_title": "Spring on the farm" },
         }))
         .await
@@ -347,13 +348,17 @@ async fn the_editor_previews_an_unsaved_entry(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
-async fn the_configured_model_writes_seo_from_content_and_custom_fields(app: Application) -> laravel::Result<()> {
+async fn the_configured_model_writes_seo_from_custom_fields(app: Application) -> laravel::Result<()> {
     let (token, _) = admin().await?;
     let subject = json!({
         "post_type": "page",
         "title": "Fencing",
-        "content": "<p>We build rural fences across the Waikato.</p>",
-        "fields": { "intro": "<p>Post and rail, deer netting and electric fences.</p>", "gallery": [4, 9] },
+        "fields": {
+            "intro": "<p>We build rural fences across the Waikato.</p>",
+            "sections": [{ "acf_fc_layout": "text", "text": "<p>Post and rail, deer netting and electric fences.</p>" }],
+            "gallery": [4, 9],
+            "colour": "green",
+        },
     });
 
     app.post("/api/v1/admin/seo/suggestions")
@@ -401,8 +406,9 @@ async fn the_configured_model_writes_seo_from_content_and_custom_fields(app: App
     http.assert_sent(|request| {
         let prompt = request.data()["messages"][0]["content"].to_string();
 
-        prompt.contains("We build rural fences across the Waikato.")
-            && prompt.contains("intro: Post and rail, deer netting and electric fences.")
+        prompt.contains("intro: We build rural fences across the Waikato.")
+            && prompt.contains("text: Post and rail, deer netting and electric fences.")
+            && !prompt.contains("green")
             && prompt.contains("Website: Farmland")
     });
 

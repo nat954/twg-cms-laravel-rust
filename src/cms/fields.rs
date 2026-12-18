@@ -10,6 +10,8 @@ use serde::de::Deserializer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::cms::seo::strip_html;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldType {
@@ -534,6 +536,38 @@ pub struct Resolved {
     pub media: HashMap<u64, Value>,
     pub entries: HashMap<u64, Value>,
     pub users: HashMap<u64, Value>,
+}
+
+/// The writing inside custom field values, by field name, however deeply
+/// repeaters and layouts nest it. Entries keep all their words in fields, so
+/// this is what SEO scores and summarizes. A value of one word is skipped,
+/// because it is far more often a choice, a colour or an address than prose.
+pub fn writing(values: &Value) -> Vec<(&str, &str)> {
+    fn walk<'a>(name: &'a str, value: &'a Value, found: &mut Vec<(&'a str, &'a str)>) {
+        match value {
+            Value::String(text) if strip_html(text).split_whitespace().nth(1).is_some() => found.push((name, text)),
+            Value::Array(items) => items.iter().for_each(|item| walk(name, item, found)),
+            Value::Object(map) => map
+                .iter()
+                .filter(|(key, _)| key.as_str() != "acf_fc_layout")
+                .for_each(|(key, value)| walk(key, value, found)),
+            _ => {}
+        }
+    }
+
+    let mut found = Vec::new();
+    walk("", values, &mut found);
+
+    found
+}
+
+/// The writing in custom field values as one body of HTML.
+pub fn body(values: &Value) -> String {
+    writing(values)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// Shapes stored values for the API. Every defined field appears in the
