@@ -11,11 +11,15 @@ pub struct Taxonomy {
     pub name: String,
     pub singular_name: String,
     pub description: Option<String>,
-    pub rewrite_slug: Option<String>,
+    /// Where a term's page lives, such as `/topics/{parents}/{term}`.
+    pub permalink: Option<String>,
     #[default]
     pub hierarchical: bool,
     #[default]
     pub is_public: bool,
+    /// Whether each term has a page of its own on the frontend.
+    #[default]
+    pub has_pages: bool,
     #[default]
     pub is_system: bool,
     /// The post types whose entries may be filed under this taxonomy.
@@ -28,11 +32,31 @@ pub struct Taxonomy {
 }
 
 impl Taxonomy {
-    /// The URL prefix this taxonomy's term archives live under, such as `/category`.
-    pub fn base_path(&self) -> String {
-        let base = self.rewrite_slug.as_deref().unwrap_or(&self.slug);
+    /// The pattern a term's address follows. `{term}` stands for the term's
+    /// slug and `{parents}` for the slugs of the terms above it.
+    pub fn pattern(&self) -> String {
+        match self.permalink.as_deref() {
+            Some(pattern) if !pattern.is_empty() => pattern.to_owned(),
+            _ => format!("/{}/{{term}}", self.slug),
+        }
+    }
 
-        format!("/{}", base.trim_matches('/'))
+    /// The fixed start of every term address, such as `/category`. Empty when
+    /// terms live at the top level.
+    pub fn base_path(&self) -> String {
+        let permalink = self.pattern();
+        let fixed = permalink.split('{').next().unwrap_or_default();
+
+        fixed.trim_end_matches('/').to_owned()
+    }
+
+    /// Whether terms are public and have pages a visitor can open.
+    pub fn serves_pages(&self) -> bool {
+        self.is_public && self.has_pages
+    }
+
+    pub fn nests_parents(&self) -> bool {
+        self.pattern().contains("{parents}")
     }
 
     pub fn applies_to(&self, post_type: &str) -> bool {

@@ -1,8 +1,24 @@
-import { Link } from '@inertiajs/react';
-import { useState } from 'react';
+import { Link, router } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import { api, type Json } from '../api';
+import { FieldSet } from '../fields';
 import { allows, languagesOf, useSession, useWorkingLanguage } from '../session';
-import { Badge, Button, Card, confirmAction, formatDate, Loading, useAction, useLoad } from '../ui';
+import {
+    Badge,
+    Button,
+    Card,
+    confirmAction,
+    formatDate,
+    Input,
+    Labeled,
+    LinkButton,
+    Loading,
+    PageHeader,
+    Select,
+    Textarea,
+    useAction,
+    useLoad,
+} from '../ui';
 import { Crud } from './crud';
 
 export function PostTypes() {
@@ -442,6 +458,15 @@ export function Taxonomies() {
                 { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
                 { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
                 { label: 'Used by', render: (row) => row.post_types.join(', ') },
+                {
+                    label: 'Term pages',
+                    render: (row) =>
+                        row.is_public && row.has_pages ? (
+                            <code className="text-xs">{row.permalink || `/${row.slug}/{term}`}</code>
+                        ) : (
+                            <Badge>No pages</Badge>
+                        ),
+                },
                 { label: 'API', render: (row) => <code className="text-xs">/api/v1/terms/{row.slug}</code> },
             ]}
             fields={[
@@ -455,9 +480,15 @@ export function Taxonomies() {
                     hint: 'Lowercase letters, numbers, dashes. Cannot change later.',
                 },
                 {
-                    name: 'rewrite_slug',
-                    label: 'URL base',
-                    hint: 'Term archives live under /{base}/{term}. Defaults to the slug.',
+                    name: 'has_pages',
+                    label: 'Terms have their own public page',
+                    kind: 'checkbox',
+                    initial: true,
+                },
+                {
+                    name: 'permalink',
+                    label: 'Permalink',
+                    hint: 'Where a term page lives. Use {term} for the term and {parents} for the terms above it, such as /topics/{parents}/{term}, or /{term} for no prefix. Leave empty for /{slug}/{term}.',
                 },
                 {
                     name: 'post_types',
@@ -507,9 +538,23 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
             canEdit={manage}
             canDelete={() => manage}
             newLabel={`Add ${taxonomy.singular_name.toLowerCase()}`}
-            onSaved={all.reload}
+            newHref={`/admin/terms/${taxonomy.slug}/new`}
+            editHref={(row) => `/admin/terms/${taxonomy.slug}/${row.id}`}
             columns={[
-                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                {
+                    label: 'Name',
+                    render: (row) =>
+                        manage ? (
+                            <Link
+                                href={`/admin/terms/${taxonomy.slug}/${row.id}`}
+                                className="font-medium text-emerald-800 hover:underline"
+                            >
+                                {row.name}
+                            </Link>
+                        ) : (
+                            <span className="font-medium">{row.name}</span>
+                        ),
+                },
                 { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
                 ...(taxonomy.hierarchical
                     ? [{ label: 'Parent', render: (row: Json) => (row.parent_id ? name(row.parent_id) : '') }]
@@ -519,54 +564,181 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
                     : []),
                 { label: 'Entries', render: (row) => row.count },
             ]}
-            fields={[
-                { name: 'name', label: 'Name', required: true },
-                { name: 'slug', label: 'Slug', hint: 'Leave blank to make one from the name.' },
-                ...(taxonomy.hierarchical
-                    ? [
-                          {
-                              name: 'parent_id',
-                              label: 'Parent',
-                              kind: 'select' as const,
-                              options: all.data.data.map((term: Json) => ({
-                                  value: String(term.id),
-                                  label: term.name,
-                              })),
-                          },
-                      ]
-                    : []),
-                { name: 'description', label: 'Description', kind: 'textarea' },
-                ...(languages.length > 0
-                    ? [
-                          {
-                              name: 'language',
-                              label: 'Language',
-                              kind: 'select' as const,
-                              initial: working || languages[0].code,
-                              options: languages.map((language) => ({ value: language.code, label: language.name })),
-                          },
-                          {
-                              name: 'translation_of',
-                              label: 'Translation of',
-                              hint: 'Pick the term this one translates. Leave blank to keep its current links.',
-                              kind: 'select' as const,
-                              options: all.data.data.map((term: Json) => ({
-                                  value: String(term.id),
-                                  label: `${term.name} (${term.language ?? languages[0].code})`,
-                              })),
-                          },
-                      ]
-                    : []),
-            ]}
-            toBody={(values, editing) => ({
-                ...values,
-                taxonomy: taxonomy.slug,
-                language: values.language || undefined,
-                translation_of: values.translation_of ? Number(values.translation_of) : undefined,
-                slug: values.slug && values.slug !== editing?.slug ? values.slug : (editing?.slug ?? values.slug),
-                parent_id: values.parent_id ? Number(values.parent_id) : null,
-                fields: values.fields ?? editing?.fields ?? {},
-            })}
+            fields={[]}
         />
+    );
+}
+
+/** A term's own page: its details beside the custom field groups that target its taxonomy. */
+export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null }) {
+    const session = useSession();
+    const all = useLoad(`/terms?taxonomy=${taxonomy.slug}&per_page=200`);
+    const loaded = useLoad(id ? `/terms/${id}` : null);
+    const working = useWorkingLanguage();
+    const languages = languagesOf(session);
+    const [term, setTerm] = useState<Json>(() =>
+        id ? null : { name: '', slug: '', description: '', parent_id: null, fields: {}, language: working || null },
+    );
+    const { run, busy } = useAction();
+    const singular = taxonomy.singular_name.toLowerCase();
+    const list = `/admin/terms/${taxonomy.slug}`;
+
+    useEffect(() => {
+        if (loaded.data) {
+            setTerm({ ...loaded.data.data, fields: loaded.data.data.fields ?? {} });
+        }
+    }, [loaded.data]);
+
+    if (!all.data || !term) {
+        return <Loading error={all.error ?? loaded.error} />;
+    }
+
+    const set = (changes: Json) => setTerm({ ...term, ...changes });
+    const others = all.data.data.filter((other: Json) => other.id !== term.id);
+    const groups: Json[] = loaded.data?.field_groups ?? all.data.field_groups ?? [];
+    const defaultLanguage = languages[0]?.code ?? '';
+
+    const save = () =>
+        void run(async () => {
+            const body = {
+                taxonomy: taxonomy.slug,
+                name: term.name,
+                slug: term.slug || undefined,
+                description: term.description,
+                parent_id: term.parent_id ? Number(term.parent_id) : null,
+                fields: term.fields,
+                language: term.language || undefined,
+                translation_of: term.translation_of ? Number(term.translation_of) : undefined,
+            };
+
+            if (id) {
+                setTerm({ ...(await api('PUT', `/terms/${id}`, body)).data, translation_of: undefined });
+                loaded.reload();
+            } else {
+                router.visit(`${list}/${(await api('POST', '/terms', body)).data.id}`);
+            }
+        }, 'Saved.');
+
+    const remove = async () => {
+        const agreed = await confirmAction({
+            title: `Delete ${term.name}?`,
+            message: `The ${singular} is removed from every entry filed under it. This cannot be undone.`,
+            confirmLabel: 'Delete',
+            danger: true,
+        });
+
+        if (agreed) {
+            void run(() => api('DELETE', `/terms/${id}`), 'Deleted.').then(() => router.visit(list));
+        }
+    };
+
+    return (
+        <div className="flex flex-col gap-4">
+            <PageHeader
+                title={id ? `Edit ${singular}` : `Add ${singular}`}
+                description={loaded.data?.path ?? undefined}
+                actions={
+                    <>
+                        <LinkButton href={list}>Back</LinkButton>
+                        <Button variant="primary" disabled={busy} onClick={save}>
+                            Save
+                        </Button>
+                    </>
+                }
+            />
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+                <div className="flex min-w-0 flex-col gap-4">
+                    <Card>
+                        <Labeled label="Name" required>
+                            <Input value={term.name ?? ''} onChange={(event) => set({ name: event.target.value })} />
+                        </Labeled>
+                        <Labeled label="Description">
+                            <Textarea
+                                rows={4}
+                                value={term.description ?? ''}
+                                onChange={(event) => set({ description: event.target.value })}
+                            />
+                        </Labeled>
+                    </Card>
+                    {groups.map((group) => (
+                        <Card key={group.key} title={group.title}>
+                            <FieldSet
+                                fields={group.fields}
+                                values={term.fields}
+                                onChange={(fields) => set({ fields })}
+                            />
+                        </Card>
+                    ))}
+                    {groups.length === 0 && (
+                        <Card>
+                            <p className="text-sm text-zinc-600">
+                                No custom fields yet. To add some, create a field group with the location rule “Taxonomy
+                                is equal to {taxonomy.slug}”.
+                            </p>
+                        </Card>
+                    )}
+                </div>
+                <div className="flex flex-col gap-4">
+                    <Card title="Details">
+                        <Labeled label="Slug" hint="Leave blank to make one from the name.">
+                            <Input value={term.slug ?? ''} onChange={(event) => set({ slug: event.target.value })} />
+                        </Labeled>
+                        {taxonomy.hierarchical && (
+                            <Labeled label="Parent">
+                                <Select
+                                    value={term.parent_id ? String(term.parent_id) : ''}
+                                    onChange={(value) => set({ parent_id: value || null })}
+                                >
+                                    <option value="">None</option>
+                                    {others.map((other: Json) => (
+                                        <option key={other.id} value={String(other.id)}>
+                                            {other.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Labeled>
+                        )}
+                        {id && <p className="text-xs text-zinc-500">Updated {formatDate(term.updated_at)}</p>}
+                    </Card>
+                    {languages.length > 0 && (
+                        <Card title="Language">
+                            <Labeled label="This term is in">
+                                <Select
+                                    value={term.language ?? defaultLanguage}
+                                    onChange={(value) => set({ language: value })}
+                                >
+                                    {languages.map((language) => (
+                                        <option key={language.code} value={language.code}>
+                                            {language.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Labeled>
+                            <Labeled
+                                label="Translation of"
+                                hint="Pick the term this one translates. Leave blank to keep its current links."
+                            >
+                                <Select
+                                    value={term.translation_of ? String(term.translation_of) : ''}
+                                    onChange={(value) => set({ translation_of: value || undefined })}
+                                >
+                                    <option value="">None</option>
+                                    {others.map((other: Json) => (
+                                        <option key={other.id} value={String(other.id)}>
+                                            {other.name} ({other.language ?? defaultLanguage})
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Labeled>
+                        </Card>
+                    )}
+                    {id && (
+                        <Button variant="danger" disabled={busy} onClick={remove}>
+                            Delete {singular}
+                        </Button>
+                    )}
+                </div>
+            </div>
+        </div>
     );
 }

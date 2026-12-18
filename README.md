@@ -8,7 +8,7 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 | --- | --- |
 | Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 23 capabilities, suspension. |
 | Pages and post types | `page` and `post` built in. Add custom post types from the admin, hierarchical or flat, each with its own URL base and API endpoint. Drafts, pending review, private, trash. |
-| Taxonomies | Categories and tags built in. Add custom taxonomies and attach them to any post types. Terms can nest, carry custom fields, and have archive paths. |
+| Taxonomies | Categories and tags built in. Add custom taxonomies and attach them to any post types. Terms can nest and carry custom fields, edited on their own page. Each taxonomy chooses whether its terms have public pages and sets their permalink, such as `/topics/{parents}/{term}` or `/{term}`. |
 | Revisions | Every save that changes an entry's content is kept (the newest 30 per entry) and can be restored from the editor. |
 | Scheduling | Publish with a future date and the entry goes live by itself, within 30 seconds of that time. |
 | Images | JPEG and PNG uploads get a 300 px square thumbnail and copies 480, 768, 1280 and 1920 px wide, with a ready-made `srcset`. Phone photo rotation is respected. |

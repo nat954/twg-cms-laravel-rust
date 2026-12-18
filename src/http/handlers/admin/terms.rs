@@ -8,7 +8,7 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use super::{Listing, reject_invalid_fields};
-use crate::cms::content::{self, Schema};
+use crate::cms::content::{self, Presenter, Schema};
 use crate::cms::fields::{self, FieldErrors};
 use crate::cms::languages::Languages;
 use crate::cms::terms;
@@ -62,11 +62,37 @@ pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<TermFil
         })
         .collect();
 
-    let definitions = Schema::load().await?.fields_for(&terms::location(&filters.taxonomy));
+    let schema = Schema::load().await?;
 
-    Ok(Json(
-        json!({ "data": rows, "meta": listing.meta(total), "field_definitions": definitions }),
-    ))
+    Ok(Json(json!({
+        "data": rows,
+        "meta": listing.meta(total),
+        "field_definitions": schema.fields_for(&terms::location(&filters.taxonomy)),
+        "field_groups": field_groups(&schema, &filters.taxonomy),
+    })))
+}
+
+/// One term with the field groups its editor shows and the address of its page.
+pub async fn show(term: Term) -> laravel::Result<Json<Value>> {
+    let presenter = Presenter::load(true).await?;
+    let path = presenter
+        .taxonomies
+        .get(&term.taxonomy)
+        .and_then(|taxonomy| terms::path(taxonomy, &term, &presenter.languages, &presenter.term_parents));
+
+    Ok(Json(json!({
+        "field_groups": field_groups(&presenter.schema, &term.taxonomy),
+        "path": path,
+        "data": term,
+    })))
+}
+
+fn field_groups(schema: &Schema, taxonomy: &str) -> Vec<Value> {
+    schema
+        .groups_for(&terms::location(taxonomy))
+        .into_iter()
+        .map(|group| json!({ "key": group.key, "title": group.title, "fields": schema.resolve(&group.fields) }))
+        .collect()
 }
 
 #[laravel::input]

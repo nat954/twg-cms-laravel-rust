@@ -20,6 +20,7 @@ import {
     Sites,
     Roles,
     Taxonomies,
+    TermEditor,
     Terms,
     Users,
 } from '../../admin/screens/resources';
@@ -398,7 +399,15 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
         case 'terms': {
             const taxonomy = session.taxonomies.find((candidate) => candidate.slug === first);
 
-            return taxonomy ? <Terms taxonomy={taxonomy} /> : <NotFound />;
+            if (!taxonomy) {
+                return <NotFound />;
+            }
+
+            return second ? (
+                <TermEditor taxonomy={taxonomy} id={second === 'new' ? null : Number(second)} />
+            ) : (
+                <Terms taxonomy={taxonomy} />
+            );
         }
         case 'options-pages':
             return <OptionsPages />;

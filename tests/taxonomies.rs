@@ -228,3 +228,173 @@ async fn authors_file_entries_but_cannot_manage_terms(app: Application) -> larav
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_taxonomy_decides_where_its_term_pages_live(app: Application) -> laravel::Result<()> {
+    let (token, key) = admin().await?;
+
+    let news = term(&app, &token, json!({ "taxonomy": "category", "name": "News" })).await;
+    let local = term(
+        &app,
+        &token,
+        json!({ "taxonomy": "category", "name": "Local", "parent_id": news }),
+    )
+    .await;
+    app.post("/api/v1/admin/entries")
+        .token(&token)
+        .json(json!({ "post_type": "post", "title": "Field Day", "status": "published", "terms": { "category": [local] } }))
+        .await
+        .assert_created();
+
+    let category = |permalink: &str| json!({ "name": "Categories", "singular_name": "Category", "hierarchical": true, "is_public": true, "post_types": ["post"], "permalink": permalink });
+
+    for wrong in [
+        "/topics",
+        "/topics/{term}/more",
+        "/{parents}/topics/{term}",
+        "/To Pics/{term}",
+    ] {
+        app.put("/api/v1/admin/taxonomies/category")
+            .token(&token)
+            .json(category(wrong))
+            .await
+            .assert_invalid(&["permalink"]);
+    }
+
+    app.put("/api/v1/admin/taxonomies/category")
+        .token(&token)
+        .json(category("blog/topics/{parents}/{term}/"))
+        .await
+        .assert_ok()
+        .assert_json_path("data.permalink", "/blog/topics/{parents}/{term}");
+
+    app.get("/api/v1/terms/category/local")
+        .token(&key)
+        .await
+        .assert_json_path("data.path", "/blog/topics/news/local");
+    app.get("/api/v1/terms/category/news")
+        .token(&key)
+        .await
+        .assert_json_path("data.path", "/blog/topics/news");
+    app.get("/api/v1/resolve?path=/blog/topics/news/local")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("type", "term")
+        .assert_json_path("data.id", local);
+    app.get("/api/v1/resolve?path=/blog/topics/local")
+        .token(&key)
+        .await
+        .assert_not_found();
+    app.get("/api/v1/resolve?path=/category/local")
+        .token(&key)
+        .await
+        .assert_not_found();
+    app.get("/sitemap.xml")
+        .await
+        .assert_see("/blog/topics/news/local</loc>");
+
+    // No prefix at all: terms live at the top level.
+    app.put("/api/v1/admin/taxonomies/category")
+        .token(&token)
+        .json(category("/{term}"))
+        .await
+        .assert_ok();
+    app.get("/api/v1/resolve?path=/local")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("data.id", local);
+    app.get("/api/v1/site")
+        .token(&key)
+        .await
+        .assert_json_path("data.taxonomies.0.permalink", "/{term}")
+        .assert_json_path("data.taxonomies.0.base_path", "");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_taxonomy_without_pages_keeps_its_terms_in_the_api_only(app: Application) -> laravel::Result<()> {
+    let (token, key) = admin().await?;
+
+    let rural = term(&app, &token, json!({ "taxonomy": "tag", "name": "Rural" })).await;
+    app.post("/api/v1/admin/entries")
+        .token(&token)
+        .json(json!({ "post_type": "post", "title": "Field Day", "status": "published", "terms": { "tag": [rural] } }))
+        .await
+        .assert_created();
+
+    app.get("/api/v1/resolve?path=/tag/rural").token(&key).await.assert_ok();
+
+    app.put("/api/v1/admin/taxonomies/tag")
+        .token(&token)
+        .json(json!({ "name": "Tags", "singular_name": "Tag", "is_public": true, "has_pages": false, "post_types": ["post"] }))
+        .await
+        .assert_ok();
+
+    app.get("/api/v1/resolve?path=/tag/rural")
+        .token(&key)
+        .await
+        .assert_not_found();
+    app.get("/sitemap.xml").await.assert_dont_see("/tag/rural</loc>");
+    app.get("/api/v1/terms/tag/rural")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("data.name", "Rural")
+        .assert_json_path("data.path", serde_json::Value::Null)
+        .assert_json_path("data.url", serde_json::Value::Null);
+    app.get("/api/v1/entries/post/field-day")
+        .token(&key)
+        .await
+        .assert_json_path("data.terms.tag.0.slug", "rural");
+    app.get("/api/v1/site")
+        .token(&key)
+        .await
+        .assert_json_path("data.taxonomies.0.has_pages", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_term_editor_gets_the_field_groups_of_its_taxonomy(app: Application) -> laravel::Result<()> {
+    let (token, _) = admin().await?;
+
+    app.post("/api/v1/admin/field-groups")
+        .token(&token)
+        .json(json!({
+            "title": "Category details",
+            "location": [[{ "param": "taxonomy", "operator": "==", "value": "category" }]],
+            "fields": [{ "key": "field_intro", "label": "Intro", "name": "intro", "type": "text" }],
+        }))
+        .await
+        .assert_created();
+
+    let news = term(
+        &app,
+        &token,
+        json!({ "taxonomy": "category", "name": "News", "fields": { "intro": "Latest" } }),
+    )
+    .await;
+    let rural = term(&app, &token, json!({ "taxonomy": "tag", "name": "Rural" })).await;
+
+    app.get(format!("/api/v1/admin/terms/{news}"))
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("data.fields.intro", "Latest")
+        .assert_json_path("path", "/category/news")
+        .assert_json_path("field_groups.0.title", "Category details")
+        .assert_json_path("field_groups.0.fields.0.name", "intro");
+    app.get(format!("/api/v1/admin/terms/{rural}"))
+        .token(&token)
+        .await
+        .assert_json_count_at("field_groups", 0);
+    app.get("/api/v1/admin/terms?taxonomy=category")
+        .token(&token)
+        .await
+        .assert_json_path("field_groups.0.title", "Category details");
+
+    Ok(())
+}

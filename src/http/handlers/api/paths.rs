@@ -47,7 +47,7 @@ pub async fn show(auth: Auth<User>, Query(lookup): Query<Lookup>, request: Reque
             return Ok(json!({ "type": "entry", "data": detailed(&entry, preview).await? }));
         }
 
-        if let Some(term) = term_at(&presenter, language, rest).await? {
+        if let Some(term) = term_at(&presenter, &path).await? {
             return Ok(json!({ "type": "term", "data": term }));
         }
 
@@ -65,36 +65,46 @@ pub async fn show(auth: Auth<User>, Query(lookup): Query<Lookup>, request: Reque
     .await
 }
 
-/// A term's archive lives at its taxonomy's base path followed by its slug.
-async fn term_at(presenter: &Presenter, language: &str, path: &str) -> laravel::Result<Option<Value>> {
-    let Some((base, slug)) = path.rsplit_once('/') else {
+/// Finds the term whose page lives at `path`, by its last segment and then
+/// by checking the whole address against the taxonomy's permalink.
+async fn term_at(presenter: &Presenter, path: &str) -> laravel::Result<Option<Value>> {
+    let Some((_, slug)) = path.rsplit_once('/') else {
         return Ok(None);
     };
 
-    let Some(taxonomy) = presenter
+    let with_pages: Vec<String> = presenter
         .taxonomies
         .values()
-        .find(|taxonomy| taxonomy.is_public && taxonomy.base_path() == base)
-    else {
-        return Ok(None);
-    };
+        .filter(|taxonomy| taxonomy.serves_pages())
+        .map(|taxonomy| taxonomy.slug.clone())
+        .collect();
 
-    let term = Term::query()
-        .filter(Term::taxonomy.eq(&taxonomy.slug))
+    let candidates = Term::query()
+        .filter(Term::taxonomy.is_in(with_pages))
         .filter(Term::slug.eq(slug))
-        .first()
+        .order_by(Term::id)
+        .get()
         .await?;
-    let Some(term) = term.filter(|term| presenter.languages.code_of(term.language.as_deref()) == language) else {
-        return Ok(None);
-    };
 
-    let count = terms::live_counts(&taxonomy.slug)
-        .await?
-        .get(&term.id)
-        .copied()
-        .unwrap_or_default();
+    for term in candidates {
+        let Some(taxonomy) = presenter.taxonomies.get(&term.taxonomy) else {
+            continue;
+        };
 
-    Ok(Some(terms::present(presenter, taxonomy, &term, count).await?))
+        if terms::path(taxonomy, &term, &presenter.languages, &presenter.term_parents).as_deref() != Some(path) {
+            continue;
+        }
+
+        let count = terms::live_counts(&taxonomy.slug)
+            .await?
+            .get(&term.id)
+            .copied()
+            .unwrap_or_default();
+
+        return Ok(Some(terms::present(presenter, taxonomy, &term, count).await?));
+    }
+
+    Ok(None)
 }
 
 async fn redirect_for(path: &str) -> laravel::Result<Option<(Redirect, String)>> {

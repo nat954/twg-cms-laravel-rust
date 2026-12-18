@@ -90,6 +90,7 @@ pub struct Presenter {
     front_page_group: Option<u64>,
     pub post_types: HashMap<String, PostType>,
     pub taxonomies: HashMap<String, Taxonomy>,
+    pub term_parents: terms::Parents,
     /// Whether drafts and private entries may appear in the output.
     pub include_private: bool,
 }
@@ -105,6 +106,12 @@ impl Presenter {
             _ => None,
         };
 
+        let taxonomies: HashMap<String, Taxonomy> = taxonomies
+            .into_iter()
+            .map(|taxonomy| (taxonomy.slug.clone(), taxonomy))
+            .collect();
+        let term_parents = terms::parents(&taxonomies).await?;
+
         Ok(Self {
             schema,
             general,
@@ -114,10 +121,8 @@ impl Presenter {
                 .into_iter()
                 .map(|post_type| (post_type.slug.clone(), post_type))
                 .collect(),
-            taxonomies: taxonomies
-                .into_iter()
-                .map(|taxonomy| (taxonomy.slug.clone(), taxonomy))
-                .collect(),
+            taxonomies,
+            term_parents,
             include_private,
         })
     }
@@ -160,7 +165,7 @@ impl Presenter {
                     "author": entry.author_id.and_then(|id| resolved.users.get(&id)),
                     "featured_media": entry.featured_media_id.and_then(|id| resolved.media.get(&id)),
                     "fields": fields::format(fields, &entry.fields, &resolved),
-                    "terms": terms::grouped(filed.get(&entry.id).map(Vec::as_slice).unwrap_or_default(), &self.taxonomies, &self.languages),
+                    "terms": terms::grouped(filed.get(&entry.id).map(Vec::as_slice).unwrap_or_default(), self),
                     "published_at": entry.published_at,
                     "created_at": entry.created_at,
                     "updated_at": entry.updated_at,

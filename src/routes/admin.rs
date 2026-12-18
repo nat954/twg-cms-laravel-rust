@@ -40,6 +40,7 @@ pub fn routes(route: &mut Router) {
                 .middleware(can("entries.edit"));
 
             route.get("/terms", terms::index);
+            route.get("/terms/{term}", terms::show);
             route.middleware(can("terms.manage")).group(|route| {
                 route.post("/terms", terms::store);
                 route.put("/terms/{term}", terms::update);

@@ -7,6 +7,7 @@ import {
     Checkbox,
     Input,
     Labeled,
+    LinkButton,
     Loading,
     Modal,
     PageHeader,
@@ -42,6 +43,9 @@ interface CrudProps {
     fields: FormField[];
     searchable?: boolean;
     canEdit?: boolean | ((row: Json) => boolean);
+    /** Opens a full page to edit a row or add one, in place of the dialog. */
+    editHref?: (row: Json) => string;
+    newHref?: string;
     canDelete?: (row: Json) => boolean;
     newLabel?: string;
     toBody?: (values: Json, editing: Json) => Json;
@@ -68,11 +72,16 @@ export function Crud({ idKey = 'id', canEdit = true, ...props }: CrudProps) {
             className: 'text-right whitespace-nowrap',
             render: (row) => (
                 <div className="flex justify-end gap-1">
-                    {(typeof canEdit === 'function' ? canEdit(row) : canEdit) && (
-                        <Button variant="ghost" onClick={() => setEditing(row)}>
-                            Edit
-                        </Button>
-                    )}
+                    {(typeof canEdit === 'function' ? canEdit(row) : canEdit) &&
+                        (props.editHref ? (
+                            <LinkButton variant="ghost" href={props.editHref(row)}>
+                                Edit
+                            </LinkButton>
+                        ) : (
+                            <Button variant="ghost" onClick={() => setEditing(row)}>
+                                Edit
+                            </Button>
+                        ))}
                     {(props.canDelete?.(row) ?? true) && (
                         <Button
                             variant="ghost"
@@ -106,9 +115,15 @@ export function Crud({ idKey = 'id', canEdit = true, ...props }: CrudProps) {
                 title={props.title}
                 description={props.description}
                 actions={
-                    <Button variant="primary" onClick={() => setEditing(null)}>
-                        {props.newLabel ?? 'Add new'}
-                    </Button>
+                    props.newHref ? (
+                        <LinkButton variant="primary" href={props.newHref}>
+                            {props.newLabel ?? 'Add new'}
+                        </LinkButton>
+                    ) : (
+                        <Button variant="primary" onClick={() => setEditing(null)}>
+                            {props.newLabel ?? 'Add new'}
+                        </Button>
+                    )
                 }
             />
             {props.extra}

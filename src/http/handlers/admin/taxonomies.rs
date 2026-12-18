@@ -28,20 +28,27 @@ pub struct NewTaxonomy {
     singular_name: String,
     #[validate(max_length(1000))]
     description: Option<String>,
-    #[validate(max_length(120))]
-    rewrite_slug: Option<String>,
+    #[validate(max_length(160))]
+    permalink: Option<String>,
     #[serde(default)]
     hierarchical: bool,
     #[serde(default)]
     is_public: bool,
+    #[serde(default = "yes")]
+    has_pages: bool,
     #[serde(default)]
     post_types: Vec<String>,
     #[serde(default)]
     menu_position: i32,
 }
 
-pub async fn store(Valid(input): Valid<NewTaxonomy>) -> laravel::Result<Created<Taxonomy>> {
+fn yes() -> bool {
+    true
+}
+
+pub async fn store(Valid(mut input): Valid<NewTaxonomy>) -> laravel::Result<Created<Taxonomy>> {
     known_post_types(&input.post_types).await?;
+    input.permalink = permalink(input.permalink.as_deref())?;
 
     let taxonomy = create!(Taxonomy { ..input }).await?;
 
@@ -59,20 +66,23 @@ pub struct EditTaxonomy {
     singular_name: String,
     #[validate(max_length(1000))]
     description: Option<String>,
-    #[validate(max_length(120))]
-    rewrite_slug: Option<String>,
+    #[validate(max_length(160))]
+    permalink: Option<String>,
     #[serde(default)]
     hierarchical: bool,
     #[serde(default)]
     is_public: bool,
+    #[serde(default = "yes")]
+    has_pages: bool,
     #[serde(default)]
     post_types: Vec<String>,
     #[serde(default)]
     menu_position: i32,
 }
 
-pub async fn update(mut taxonomy: Taxonomy, Valid(input): Valid<EditTaxonomy>) -> laravel::Result<Json<Value>> {
+pub async fn update(mut taxonomy: Taxonomy, Valid(mut input): Valid<EditTaxonomy>) -> laravel::Result<Json<Value>> {
     known_post_types(&input.post_types).await?;
+    input.permalink = permalink(input.permalink.as_deref())?;
 
     update!(taxonomy { ..input }).await?;
 
@@ -108,4 +118,36 @@ async fn known_post_types(slugs: &[String]) -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+/// Tidies a submitted permalink such as `topics/{parents}/{term}`. A term has
+/// to be findable from its address, so the pattern ends in `{term}` and
+/// `{parents}` may only come right before it.
+fn permalink(submitted: Option<&str>) -> laravel::Result<Option<String>> {
+    let segments: Vec<&str> = submitted
+        .unwrap_or_default()
+        .split('/')
+        .map(str::trim)
+        .filter(|segment| !segment.is_empty())
+        .collect();
+
+    let Some((last, before)) = segments.split_last() else {
+        return Ok(None);
+    };
+
+    if *last != "{term}" {
+        invalid!(permalink => "End the permalink with {term}, such as /topics/{term}.");
+    }
+
+    for (index, segment) in before.iter().enumerate() {
+        let fixed = segment
+            .chars()
+            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || "-_".contains(character));
+
+        if !fixed && !(*segment == "{parents}" && index + 1 == before.len()) {
+            invalid!(permalink => "Use lowercase letters, numbers and dashes, with {parents} only right before {term}.");
+        }
+    }
+
+    Ok(Some(format!("/{}", segments.join("/"))))
 }

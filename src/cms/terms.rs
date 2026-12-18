@@ -127,24 +127,65 @@ pub async fn live_counts(taxonomy: &str) -> laravel::Result<HashMap<u64, u64>> {
     Ok(counts)
 }
 
-pub fn path(taxonomy: &Taxonomy, term: &Term, languages: &Languages) -> String {
-    format!(
-        "{}{}/{}",
-        languages.prefix(term.language.as_deref()),
-        taxonomy.base_path(),
-        term.slug
-    )
+/// The parent and slug of each term whose address includes the terms above it.
+pub type Parents = HashMap<u64, (Option<u64>, String)>;
+
+/// Loads what `path` needs to place terms under their parents. Only
+/// taxonomies whose permalink has `{parents}` are read.
+pub async fn parents(taxonomies: &HashMap<String, Taxonomy>) -> laravel::Result<Parents> {
+    let nesting: Vec<String> = taxonomies
+        .values()
+        .filter(|taxonomy| taxonomy.serves_pages() && taxonomy.nests_parents())
+        .map(|taxonomy| taxonomy.slug.clone())
+        .collect();
+
+    if nesting.is_empty() {
+        return Ok(Parents::new());
+    }
+
+    Ok(Term::query()
+        .filter(Term::taxonomy.is_in(nesting))
+        .get()
+        .await?
+        .into_iter()
+        .map(|term| (term.id, (term.parent_id, term.slug)))
+        .collect())
+}
+
+/// Where a term's page lives, or `None` when its taxonomy has no pages.
+pub fn path(taxonomy: &Taxonomy, term: &Term, languages: &Languages, parents: &Parents) -> Option<String> {
+    if !taxonomy.serves_pages() {
+        return None;
+    }
+
+    let mut above = Vec::new();
+    let mut next = term.parent_id;
+
+    // The cap guards against terms that were made each other's parent.
+    while let Some((parent, slug)) = next.and_then(|id| parents.get(&id)).filter(|_| above.len() < 20) {
+        above.push(slug.as_str());
+        next = *parent;
+    }
+    above.reverse();
+
+    let path = taxonomy
+        .pattern()
+        .replace("{parents}", &above.join("/"))
+        .replace("{term}", &term.slug)
+        .replace("//", "/");
+
+    Some(format!("{}{path}", languages.prefix(term.language.as_deref())))
 }
 
 /// A term as an entry lists it.
-pub fn summary(taxonomy: &Taxonomy, term: &Term, languages: &Languages) -> Value {
+pub fn summary(taxonomy: &Taxonomy, term: &Term, languages: &Languages, parents: &Parents) -> Value {
     let mut summary = json!({
         "id": term.id,
         "taxonomy": term.taxonomy,
         "name": term.name,
         "slug": term.slug,
         "parent_id": term.parent_id,
-        "path": path(taxonomy, term, languages),
+        "path": path(taxonomy, term, languages, parents),
     });
 
     if languages.enabled() {
@@ -163,9 +204,10 @@ pub async fn present(presenter: &Presenter, taxonomy: &Taxonomy, term: &Term, co
     let resolved = presenter.resolve(references).await?;
 
     let languages = &presenter.languages;
-    let mut presented = summary(taxonomy, term, languages);
+    let parents = &presenter.term_parents;
+    let mut presented = summary(taxonomy, term, languages, parents);
     presented["description"] = json!(term.description);
-    presented["url"] = json!(absolute_url(&path(taxonomy, term, languages)));
+    presented["url"] = json!(path(taxonomy, term, languages, parents).map(|path| absolute_url(&path)));
 
     if languages.enabled() {
         let mut translations = Map::new();
@@ -180,7 +222,7 @@ pub async fn present(presenter: &Presenter, taxonomy: &Taxonomy, term: &Term, co
             {
                 translations.insert(
                     languages.code_of(sibling.language.as_deref()).to_owned(),
-                    summary(taxonomy, &sibling, languages),
+                    summary(taxonomy, &sibling, languages, parents),
                 );
             }
         }
@@ -203,23 +245,27 @@ pub fn location(taxonomy: &str) -> Location<'_> {
 }
 
 /// Groups terms by taxonomy for an entry's API output.
-pub fn grouped(terms: &[Term], taxonomies: &HashMap<String, Taxonomy>, languages: &Languages) -> Map<String, Value> {
+pub fn grouped(terms: &[Term], presenter: &Presenter) -> Map<String, Value> {
     let mut groups: Map<String, Value> = Map::new();
 
     for term in terms {
-        let Some(taxonomy) = taxonomies.get(&term.taxonomy).filter(|taxonomy| taxonomy.is_public) else {
+        let Some(taxonomy) = presenter
+            .taxonomies
+            .get(&term.taxonomy)
+            .filter(|taxonomy| taxonomy.is_public)
+        else {
             continue;
         };
 
         if let Value::Array(group) = groups.entry(&term.taxonomy).or_insert_with(|| json!([])) {
-            group.push(summary(taxonomy, term, languages));
+            group.push(summary(taxonomy, term, &presenter.languages, &presenter.term_parents));
         }
     }
 
     groups
 }
 
-/// The archive of every public term that has published entries, as
+/// The page of every public term that has published entries, as
 /// `(taxonomy slug, path)`, for sitemaps.
 pub async fn archives(presenter: &Presenter) -> laravel::Result<Vec<(String, String)>> {
     let mut archives = Vec::new();
@@ -227,7 +273,7 @@ pub async fn archives(presenter: &Presenter) -> laravel::Result<Vec<(String, Str
     let mut taxonomies: Vec<&Taxonomy> = presenter
         .taxonomies
         .values()
-        .filter(|taxonomy| taxonomy.is_public)
+        .filter(|taxonomy| taxonomy.serves_pages())
         .collect();
     taxonomies.sort_by_key(|taxonomy| taxonomy.id);
 
@@ -240,8 +286,10 @@ pub async fn archives(presenter: &Presenter) -> laravel::Result<Vec<(String, Str
             .get()
             .await?
         {
-            if counts.contains_key(&term.id) {
-                archives.push((taxonomy.slug.clone(), path(taxonomy, &term, &presenter.languages)));
+            if let Some(path) = path(taxonomy, &term, &presenter.languages, &presenter.term_parents)
+                && counts.contains_key(&term.id)
+            {
+                archives.push((taxonomy.slug.clone(), path));
             }
         }
     }
