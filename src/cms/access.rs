@@ -38,12 +38,18 @@ pub const CAPABILITIES: &[(&str, &str)] = &[
     ("post_types.manage", "Manage custom post types"),
     ("fields.manage", "Manage field groups"),
     ("options.manage", "Edit options pages"),
+    ("forms.manage", "Build and edit forms"),
+    ("forms.entries", "Read, export and delete form entries"),
     ("seo.manage", "Manage SEO settings and redirects"),
     ("users.view", "List users"),
     ("users.manage", "Create, edit, and delete users"),
     ("roles.manage", "Manage roles and their capabilities"),
     ("tokens.manage", "Manage every user's API tokens and keys"),
     ("settings.manage", "Manage site settings and the cache"),
+    (
+        "agent.use",
+        "Use the AI assistant, and connect AI tools to the site over MCP",
+    ),
 ];
 
 pub struct DefaultRole {
@@ -80,6 +86,8 @@ pub const DEFAULT_ROLES: &[DefaultRole] = &[
             "media.delete",
             "menus.manage",
             "options.manage",
+            "forms.manage",
+            "forms.entries",
             "seo.manage",
         ],
     },
@@ -229,6 +237,12 @@ impl AccessCache {
     }
 }
 
+/// Marks a request the application makes to its own management API on a
+/// user's behalf, as the assistant's tools do. Only code inside the
+/// application can attach one, so it stands in for a token.
+#[derive(Clone)]
+pub struct ActingAs(pub User);
+
 /// Authenticates `Authorization: Bearer twg_...` requests. The matched token
 /// is left in the request's extensions for the middleware that checks abilities.
 #[singleton]
@@ -238,6 +252,10 @@ impl RequestGuard for ApiTokens {
     type User = User;
 
     async fn user(&self, request: &mut Request) -> laravel::Result<Option<User>> {
+        if let Some(ActingAs(user)) = request.extension::<ActingAs>() {
+            return Ok(Some(user.clone()).filter(User::is_active));
+        }
+
         let Some(plain) = request.bearer_token().map(str::to_owned) else {
             return Ok(None);
         };

@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session,
-    settings, site_visits, sites, taxonomies, terms, tokens, users,
+    agent, entries, field_groups, forms, media, menus, options_pages, post_types, restorations, revisions, roles, seo,
+    session, settings, site_visits, sites, taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -95,6 +95,25 @@ pub fn routes(route: &mut Router) {
             route.delete("/field-groups/{field_group}", field_groups::destroy);
         });
 
+        route.middleware(can("entries.view")).group(|route| {
+            route.get("/forms", forms::index);
+            route.get("/forms/{form}", forms::show);
+        });
+        route.middleware(can("forms.manage")).group(|route| {
+            route.post("/forms", forms::store);
+            route.put("/forms/{form}", forms::update);
+            route.delete("/forms/{form}", forms::destroy);
+            route.post("/forms/{form}/copies", forms::copies::store);
+        });
+        route.middleware(can("forms.entries")).group(|route| {
+            route.get("/forms/{form}/entries", forms::entries::index);
+            route.get("/forms/{form}/entries/export", forms::exports::show);
+            route.get("/form-entries/{form_entry}", forms::entries::show);
+            route.put("/form-entries/{form_entry}", forms::entries::update);
+            route.delete("/form-entries/{form_entry}", forms::entries::destroy);
+            route.get("/form-entries/{form_entry}/files/{field}/{index}", forms::files::show);
+        });
+
         route.get("/options-pages", options_pages::index);
         route.get("/options-pages/{options_page}/values", options_pages::values);
         route.put("/options-pages/{options_page}/values", options_pages::update_values);
@@ -133,6 +152,32 @@ pub fn routes(route: &mut Router) {
         });
 
         route.post("/site-visits", site_visits::store);
+
+        route.middleware(can("agent.use")).group(|route| {
+            route.get("/agent", agent::show);
+            route.get("/agent/conversations", agent::conversations::index);
+            route.post("/agent/conversations", agent::conversations::store);
+            route.get("/agent/conversations/{conversation}", agent::conversations::show);
+            route.delete("/agent/conversations/{conversation}", agent::conversations::destroy);
+            route.post("/agent/conversations/{conversation}/messages", agent::messages::store);
+            route.post("/agent/conversations/{conversation}/approvals", agent::approvals::store);
+            route.post("/agent/transcriptions", agent::transcriptions::store);
+            route.get("/agent/files", agent::files::index);
+            route
+                .post("/agent/files", agent::files::store)
+                .middleware(agent::files::upload_limit());
+            route
+                .post("/agent/files/media", agent::files::media::store)
+                .middleware(can("media.upload"));
+            route.get("/agent/files/{file}", agent::files::show);
+            route.delete("/agent/files/{file}", agent::files::destroy);
+        });
+
+        route.middleware(can("settings.manage")).group(|route| {
+            route.get("/agent/settings", agent::settings::show);
+            route.put("/agent/settings", agent::settings::update);
+            route.get("/agent/models", agent::models::index);
+        });
 
         route.middleware(can("sites.manage")).group(|route| {
             route.get("/sites", sites::index);

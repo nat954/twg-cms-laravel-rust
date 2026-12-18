@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, type Json } from '../../admin/api';
+import { AssistantDrawer, AssistantSettings, Glyph } from '../../admin/screens/assistant';
 import {
     Dashboard,
     GeneralSettings,
@@ -12,6 +13,8 @@ import {
 } from '../../admin/screens/content';
 import { Entries, EntryEditor } from '../../admin/screens/entries';
 import { FieldGroupEditor, FieldGroups } from '../../admin/screens/field_groups';
+import { FormEntries } from '../../admin/screens/form_entries';
+import { FormBuilder, Forms } from '../../admin/screens/forms';
 import {
     ApiKeys,
     OptionsPages,
@@ -89,6 +92,8 @@ const icons = {
     shield: 'M10 3 4.5 5v4.5c0 3.5 2.3 6 5.5 7.5 3.2-1.5 5.5-4 5.5-7.5V5zM7.5 10l2 2 3-3.5',
     key: 'M12.5 11.5a4 4 0 1 0-3.8-2.8L3.5 14v2.5H6V15h1.5v-1.5H9l1.2-1.2c.7.2 1.5.3 2.3.2zM13.5 7h.01',
     cog: 'M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M5 15l1.4-1.4M13.6 6.4 15 5',
+    spark: 'M10 3v3M10 14v3M3 10h3M14 10h3M5.5 5.5l2 2M12.5 12.5l2 2M14.5 5.5l-2 2M7.5 12.5l-2 2',
+    form: 'M4.5 3.5h11v13h-11zM7 7h6M7 10h6M7 13h3',
     globe: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2 2 3 4.5 3 7s-1 5-3 7c-2-2-3-4.5-3-7s1-5 3-7z',
 } as const;
 
@@ -174,6 +179,9 @@ function Shell({ session }: { session: Session }) {
     const { url, props } = usePage<{ name: string }>();
     const path = url.split('?')[0].replace(/\/+$/, '') || '/admin';
     const [open, setOpen] = useState(false);
+    const [assisting, setAssisting] = useState(false);
+    // The dashboard has the assistant on it, so the drawer is for every other screen.
+    const offersAssistant = allows(session, 'agent.use') && path !== '/admin';
 
     const sections: [string, NavItem[]][] = [
         [
@@ -197,6 +205,12 @@ function Shell({ session }: { session: Session }) {
                     .map(termsLink),
                 { label: 'Media', href: '/admin/media', icon: 'image', needs: 'media.view' },
                 { label: 'Menus', href: '/admin/menus', icon: 'menu', needs: 'menus.manage' },
+                {
+                    label: 'Forms',
+                    href: '/admin/forms',
+                    icon: 'form',
+                    needs: allows(session, 'forms.manage') ? 'forms.manage' : 'forms.entries',
+                },
                 ...session.options_pages.map((page) => ({
                     label: page.menu_title || page.title,
                     href: `/admin/options/${page.slug}`,
@@ -228,6 +242,7 @@ function Shell({ session }: { session: Session }) {
                 { label: 'Roles', href: '/admin/roles', icon: 'shield', needs: 'roles.manage' },
                 { label: 'API keys', href: '/admin/api-keys', icon: 'key' },
                 { label: 'Settings', href: '/admin/settings', icon: 'cog', needs: 'settings.manage' },
+                { label: 'AI assistant', href: '/admin/assistant', icon: 'spark', needs: 'settings.manage' },
                 ...(session.site?.manages_sites
                     ? [{ label: 'Sites', href: '/admin/sites', icon: 'globe' as const, needs: 'sites.manage' }]
                     : []),
@@ -355,18 +370,30 @@ function Shell({ session }: { session: Session }) {
                     <div className="ml-auto flex items-center gap-2">
                         <SiteSwitcher session={session} />
                         <LanguageSwitcher />
+                        {offersAssistant && (
+                            <button
+                                type="button"
+                                aria-expanded={assisting}
+                                className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-emerald-800"
+                                onClick={() => setAssisting(!assisting)}
+                            >
+                                <Glyph name="spark" />
+                                Assistant
+                            </button>
+                        )}
                     </div>
                 </header>
                 <main className="animate-rise-in mx-auto max-w-6xl p-4 sm:p-8" key={path}>
                     <Screen path={path} session={session} />
                 </main>
             </div>
+            {offersAssistant && assisting && <AssistantDrawer onClose={() => setAssisting(false)} />}
         </div>
     );
 }
 
 function Screen({ path, session }: { path: string; session: Session }): ReactNode {
-    const [section, first, second] = path.replace(/^\/admin\/?/, '').split('/');
+    const [section, first, second, third] = path.replace(/^\/admin\/?/, '').split('/');
 
     switch (section) {
         case '':
@@ -390,6 +417,16 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
             return first ? <MenuEditor slug={first === 'new' ? null : first} /> : <Menus />;
         case 'options':
             return <OptionValues slug={first} />;
+        case 'forms':
+            if (!first) {
+                return <Forms />;
+            }
+
+            return second === 'entries' ? (
+                <FormEntries id={Number(first)} open={third ? Number(third) : null} />
+            ) : (
+                <FormBuilder id={Number(first)} />
+            );
         case 'field-groups':
             return first ? <FieldGroupEditor id={first === 'new' ? null : Number(first)} /> : <FieldGroups />;
         case 'post-types':
@@ -423,6 +460,8 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
             return <Roles />;
         case 'api-keys':
             return <ApiKeys />;
+        case 'assistant':
+            return allows(session, 'settings.manage') ? <AssistantSettings /> : <NotFound />;
         case 'settings':
             return <WithRoles render={(roles) => <GeneralSettings roles={roles} />} />;
         default:

@@ -7,7 +7,7 @@ use tower_http::compression::CompressionLayer;
 use crate::cms::schedule;
 use crate::config::cms::Cms;
 
-use crate::http::middleware::{HandleInertiaRequests, serve_site};
+use crate::http::middleware::{HandleInertiaRequests, ProvideManagementApi, serve_site};
 use crate::models::User;
 use crate::routes;
 
@@ -40,6 +40,7 @@ pub fn configure() -> ApplicationBuilder {
             }
 
             middleware.prepend(serve_site);
+            middleware.prepend(layer(ProvideManagementApi));
             middleware.append(layer(CompressionLayer::new()));
 
             middleware.web(|web| {

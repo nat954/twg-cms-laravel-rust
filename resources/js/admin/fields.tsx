@@ -188,6 +188,8 @@ function FieldInput({
                     onChange={onChange}
                 />
             );
+        case 'form':
+            return <FormPicker value={value} onChange={onChange} />;
         case 'user':
             return <UserPicker multiple={Boolean(field.multiple)} value={value} onChange={onChange} />;
         case 'link':
@@ -1079,5 +1081,43 @@ export function UserPicker(props: PickerProps) {
             searchPath={(search) => `/users${query({ search, per_page: 10 })}`}
             label={(user) => `${user.name} (${user.email})`}
         />
+    );
+}
+
+/** Picks one of the site's forms, for pages that embed one. */
+export function FormPicker({ value, onChange }: PickerProps) {
+    const [forms, setForms] = useState<Json[] | null>(null);
+
+    useEffect(() => {
+        void api('GET', '/forms?per_page=200').then((loaded) => setForms(loaded.data));
+    }, []);
+
+    const chosen = ids(value)[0];
+
+    return (
+        <div className="flex items-center gap-2">
+            <Select
+                className="flex-1"
+                value={chosen ? String(chosen) : ''}
+                placeholder={forms === null ? 'Loading forms…' : forms.length ? 'Choose a form…' : 'No forms yet'}
+                onChange={(picked) => onChange(picked ? Number(picked) : null)}
+            >
+                {(forms ?? []).map((form) => (
+                    <option key={form.id} value={String(form.id)}>
+                        {form.active ? form.title : `${form.title} (off)`}
+                    </option>
+                ))}
+            </Select>
+            {chosen ? (
+                <>
+                    <a href={`/admin/forms/${chosen}`} className="text-sm text-emerald-800 hover:underline">
+                        Edit
+                    </a>
+                    <Button variant="ghost" onClick={() => onChange(null)} aria-label="Remove">
+                        ✕
+                    </Button>
+                </>
+            ) : null}
+        </div>
     );
 }

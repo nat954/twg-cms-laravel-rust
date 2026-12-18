@@ -134,6 +134,21 @@ pub async fn within<T>(site: Arc<Site>, work: impl Future<Output = T>) -> larave
     Ok(CURRENT.scope(site, db::using_connection(connection, work)).await)
 }
 
+/// The site this request is for, to hand to work that outlives the request.
+/// `None` for the first site.
+pub fn here() -> Option<Arc<Site>> {
+    CURRENT.try_with(Arc::clone).ok()
+}
+
+/// Runs `work` as the site [`here`] returned, such as from a streamed
+/// response, which is written after the request's own scope has ended.
+pub async fn resuming<T>(site: Option<Arc<Site>>, work: impl Future<Output = T>) -> laravel::Result<T> {
+    match site {
+        Some(site) => within(site, work).await,
+        None => Ok(work.await),
+    }
+}
+
 /// Runs `work` for the first site and then for every active site.
 pub async fn each(work: impl AsyncFn() -> laravel::Result<()>) -> laravel::Result<()> {
     work().await?;

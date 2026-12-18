@@ -49,6 +49,8 @@ pub enum FieldType {
     Repeater,
     FlexibleContent,
     Clone,
+    /// Embeds one of the site's forms.
+    Form,
     #[serde(other)]
     Unknown,
 }
@@ -255,7 +257,7 @@ pub fn clone_library<'a>(
 pub struct FieldErrors(pub Vec<(String, String)>);
 
 impl FieldErrors {
-    fn add(&mut self, path: &str, message: impl Into<String>) {
+    pub fn add(&mut self, path: &str, message: impl Into<String>) {
         self.0.push((path.to_owned(), message.into()));
     }
 
@@ -320,15 +322,8 @@ fn sanitize_value(field: &FieldDefinition, value: Value, path: &str, errors: &mu
         }
         FieldType::Email => {
             let text = as_text(&value).unwrap_or_default();
-            let valid = text.split_once('@').is_some_and(|(user, host)| {
-                !user.is_empty()
-                    && host.contains('.')
-                    && !host.starts_with('.')
-                    && !host.ends_with('.')
-                    && !text.contains(' ')
-            });
 
-            if !valid {
+            if !is_email(&text) {
                 return reject(
                     errors,
                     path,
@@ -382,6 +377,10 @@ fn sanitize_value(field: &FieldDefinition, value: Value, path: &str, errors: &mu
         FieldType::Image | FieldType::File => match as_id(&value) {
             Some(id) => Some(json!(id)),
             None => reject(errors, path, format!("The {label} field must reference a media item.")),
+        },
+        FieldType::Form => match as_id(&value) {
+            Some(id) => Some(json!(id)),
+            None => reject(errors, path, format!("The {label} field must reference a form.")),
         },
         FieldType::Gallery
         | FieldType::Relationship
@@ -491,6 +490,7 @@ pub struct References {
     pub media: HashSet<u64>,
     pub entries: HashSet<u64>,
     pub users: HashSet<u64>,
+    pub forms: HashSet<u64>,
 }
 
 pub fn collect_references(fields: &[FieldDefinition], values: &Value, references: &mut References) {
@@ -510,6 +510,7 @@ pub fn collect_references(fields: &[FieldDefinition], values: &Value, references
             FieldType::Image | FieldType::File | FieldType::Gallery => references.media.extend(ids()),
             FieldType::PostObject | FieldType::PageLink | FieldType::Relationship => references.entries.extend(ids()),
             FieldType::User => references.users.extend(ids()),
+            FieldType::Form => references.forms.extend(ids()),
             FieldType::Group => collect_references(&field.sub_fields, value, references),
             FieldType::Repeater => {
                 for row in value.as_array().into_iter().flatten() {
@@ -534,6 +535,7 @@ pub struct Resolved {
     pub media: HashMap<u64, Value>,
     pub entries: HashMap<u64, Value>,
     pub users: HashMap<u64, Value>,
+    pub forms: HashMap<u64, Value>,
 }
 
 /// Shapes stored values for the API. Every defined field appears in the
@@ -586,6 +588,7 @@ fn format_value(field: &FieldDefinition, value: Option<&Value>, resolved: &Resol
             entry => entry.get("path").cloned().unwrap_or(Value::Null),
         },
         FieldType::User => lookup(&resolved.users, true),
+        FieldType::Form => lookup(&resolved.forms, true),
         FieldType::TrueFalse => Value::Bool(value.is_some_and(lenient::truthy)),
         FieldType::Group => Value::Object(format(&field.sub_fields, value.unwrap_or(&Value::Null), resolved)),
         FieldType::Repeater => value
@@ -696,6 +699,12 @@ fn number_value(number: f64) -> Value {
     } else {
         json!(number)
     }
+}
+
+pub fn is_email(text: &str) -> bool {
+    text.split_once('@').is_some_and(|(user, host)| {
+        !user.is_empty() && host.contains('.') && !host.starts_with('.') && !host.ends_with('.') && !text.contains(' ')
+    })
 }
 
 fn is_link_target(url: &str) -> bool {

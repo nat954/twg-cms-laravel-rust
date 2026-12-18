@@ -1,6 +1,9 @@
+mod agent_conversation;
+mod agent_file;
 mod api_token;
 mod entry;
 mod field_group;
+mod form;
 mod media;
 mod menu;
 mod options_page;
@@ -13,9 +16,12 @@ mod site;
 mod taxonomy;
 mod user;
 
+pub use agent_conversation::{AgentConversation, ToolCall, ToolResult, Turn, said};
+pub use agent_file::AgentFile;
 pub use api_token::{ApiToken, TokenKind};
 pub use entry::{Entry, EntryStatus};
 pub use field_group::FieldGroup;
+pub use form::{Form, FormEntry, FormEntryStatus};
 pub use media::{Media, MediaSize};
 pub use menu::{Menu, MenuItem};
 pub use options_page::OptionsPage;

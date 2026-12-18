@@ -15,9 +15,9 @@ use crate::cms::languages::Languages;
 use crate::cms::live::LiveUpdates;
 use crate::cms::location::{Location, Target};
 use crate::cms::settings::{General, absolute_url};
-use crate::cms::{sites, terms};
+use crate::cms::{forms, sites, terms};
 use crate::config::cms::Cms;
-use crate::models::{Entry, FieldGroup, Media, Menu, MenuItem, OptionsPage, PostType, Taxonomy, User};
+use crate::models::{Entry, FieldGroup, Form, Media, Menu, MenuItem, OptionsPage, PostType, Taxonomy, User};
 
 /// The active field groups, ready to answer which fields apply where.
 pub struct Schema {
@@ -338,6 +338,15 @@ impl Presenter {
                 resolved
                     .users
                     .insert(user.id, json!({ "id": user.id, "name": user.name }));
+            }
+        }
+
+        if !references.forms.is_empty() {
+            for form in Form::find_many(references.forms).await? {
+                if form.active {
+                    let entries = forms::entries_of(&form).await?;
+                    resolved.forms.insert(form.id, forms::definition(&form, entries)?);
+                }
             }
         }
 

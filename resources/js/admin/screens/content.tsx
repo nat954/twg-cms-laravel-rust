@@ -21,6 +21,7 @@ import {
     useLoad,
     confirmAction,
 } from '../ui';
+import { AssistantPanel } from './assistant';
 import { StatusBadge } from './entries';
 
 export function Dashboard() {
@@ -43,6 +44,7 @@ export function Dashboard() {
     return (
         <div className="flex flex-col gap-4">
             <PageHeader title={`Welcome back, ${session.user.name}`} description={session.general.site_name} />
+            {allows(session, 'agent.use') && <AssistantPanel />}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map(([label, value]) => (
                     <div key={label} className="rounded-lg border border-zinc-200 bg-white p-4">
