@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::cms::content::{Presenter, media_json};
+use crate::cms::fields;
 use crate::cms::settings::{General, frontend_url};
 use crate::models::{Entry, Media, PostType, Taxonomy, Term};
 
@@ -196,7 +197,8 @@ impl EntrySeo {
 pub struct Page<'a> {
     pub title: &'a str,
     pub excerpt: Option<&'a str>,
-    pub content: &'a str,
+    /// The writing in the page's custom fields, as HTML.
+    pub body: String,
     pub post_type: &'a str,
     pub path: String,
     pub is_front_page: bool,
@@ -209,7 +211,7 @@ impl<'a> Page<'a> {
         Self {
             title: &entry.title,
             excerpt: entry.excerpt.as_deref(),
-            content: entry.content.as_deref().unwrap_or_default(),
+            body: fields::body(&entry.fields),
             post_type: &entry.post_type,
             path: presenter.public_path(entry),
             is_front_page: presenter.general.front_page_id == Some(entry.id),
@@ -241,7 +243,7 @@ pub fn meta(page: &Page<'_>, general: &General, settings: &SeoSettings) -> Meta 
         .excerpt
         .filter(|excerpt| !excerpt.trim().is_empty())
         .map(str::to_owned)
-        .unwrap_or_else(|| truncate(&strip_html(page.content), 160));
+        .unwrap_or_else(|| truncate(&strip_html(&page.body), 160));
 
     let variables = Variables {
         title: page.title,
@@ -670,14 +672,15 @@ pub fn xml_escape(text: &str) -> String {
 }
 
 /// Scores how well an entry is optimized for its focus keyword.
-pub fn analyze(title: &str, slug: &str, content: &str, seo: &EntrySeo) -> Value {
+/// `body` is the HTML written in the entry's custom fields.
+pub fn analyze(title: &str, slug: &str, body: &str, seo: &EntrySeo) -> Value {
     let keyword = seo.focus_keyword.clone().unwrap_or_default().trim().to_lowercase();
     let seo_title = seo.title.clone().unwrap_or_else(|| title.to_owned());
     let description = seo.description.clone().unwrap_or_default();
-    let text = strip_html(content);
+    let text = strip_html(body);
     let lowered = text.to_lowercase();
     let words = text.split_whitespace().count();
-    let lowered_content = content.to_lowercase();
+    let lowered_body = body.to_lowercase();
 
     let occurrences = if keyword.is_empty() {
         0
@@ -694,7 +697,7 @@ pub fn analyze(title: &str, slug: &str, content: &str, seo: &EntrySeo) -> Value 
     let has_keyword = !keyword.is_empty();
     let slug_keyword = keyword.replace(' ', "-");
 
-    let links: Vec<&str> = lowered_content.split("href=").skip(1).collect();
+    let links: Vec<&str> = lowered_body.split("href=").skip(1).collect();
     let external = links
         .iter()
         .filter(|link| link.trim_start_matches(['"', '\'']).starts_with("http"))
@@ -703,15 +706,15 @@ pub fn analyze(title: &str, slug: &str, content: &str, seo: &EntrySeo) -> Value 
 
     let headings_have_keyword = has_keyword
         && ["<h2", "<h3", "<h4"].iter().any(|tag| {
-            lowered_content.split(tag).skip(1).any(|rest| {
+            lowered_body.split(tag).skip(1).any(|rest| {
                 rest.split("</h")
                     .next()
                     .is_some_and(|heading| heading.contains(&keyword))
             })
         });
-    let images = lowered_content.matches("<img").count();
+    let images = lowered_body.matches("<img").count();
     let alts_have_keyword = has_keyword
-        && lowered_content.split("alt=").skip(1).any(|rest| {
+        && lowered_body.split("alt=").skip(1).any(|rest| {
             rest.chars()
                 .take(keyword.len() + 80)
                 .collect::<String>()

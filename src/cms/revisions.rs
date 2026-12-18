@@ -9,7 +9,6 @@ const KEPT_PER_ENTRY: u64 = 30;
 /// Whether two versions of an entry differ in anything a revision records.
 pub fn differs(before: &Entry, after: &Entry) -> bool {
     before.title != after.title
-        || before.content != after.content
         || before.excerpt != after.excerpt
         || before.fields != after.fields
         || before.seo != after.seo
@@ -21,7 +20,6 @@ pub async fn record(entry: &Entry, author_id: Option<u64>) -> laravel::Result<Re
         entry_id: entry.id,
         author_id,
         title: &entry.title,
-        content: entry.content.clone(),
         excerpt: entry.excerpt.clone(),
         fields: entry.fields.clone(),
         seo: entry.seo.clone(),

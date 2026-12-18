@@ -7,7 +7,11 @@ export const templateVariables = [
     { name: 'sitename', label: 'Site name', about: 'The site name from general settings.' },
     { name: 'tagline', label: 'Tagline', about: 'The site tagline from general settings.' },
     { name: 'sep', label: 'Separator', about: 'The separator chosen here, such as - or |.' },
-    { name: 'excerpt', label: 'Excerpt', about: 'The excerpt, or the start of the content when there is none.' },
+    {
+        name: 'excerpt',
+        label: 'Excerpt',
+        about: 'The excerpt, or the start of the custom field text when there is none.',
+    },
     { name: 'currentyear', label: 'Current year', about: 'The year right now, kept up to date.' },
     { name: 'term', label: 'Term name', about: 'On term pages: the name of the category or tag.' },
     { name: 'taxonomy', label: 'Taxonomy', about: 'On term pages: what the term is, such as Category.' },

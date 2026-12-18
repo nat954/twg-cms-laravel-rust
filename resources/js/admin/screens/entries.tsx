@@ -1,7 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, query, type Json } from '../api';
-import { EntryPicker, FieldSet, MediaPicker, RichText } from '../fields';
+import { EntryPicker, FieldSet, MediaPicker } from '../fields';
 import { SeoPanel } from './seo_panel';
 import { allows, languagesOf, useSession, useWorkingLanguage } from '../session';
 import {
@@ -130,7 +130,6 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                   title: '',
                   slug: '',
                   status: 'draft',
-                  content: '',
                   excerpt: '',
                   fields: {},
                   seo: {},
@@ -180,9 +179,9 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
         language: language || null,
         title: entry.title,
         slug: entry.slug ?? '',
-        content: entry.content ?? '',
         excerpt: entry.excerpt ?? '',
         featured_media_id: entry.featured_media_id ?? null,
+        fields: entry.fields ?? {},
     };
     const seoText = JSON.stringify([seoSubject, entry?.seo]);
 
@@ -223,7 +222,6 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                 slug: entry.slug || undefined,
                 parent_id: entry.parent_id ?? null,
                 status: status ?? entry.status,
-                content: entry.content,
                 excerpt: entry.excerpt,
                 featured_media_id: entry.featured_media_id ?? null,
                 template: entry.template || null,
@@ -250,7 +248,6 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
             const created = await api('POST', '/entries', {
                 post_type: type.slug,
                 title: entry.title,
-                content: entry.content,
                 excerpt: entry.excerpt,
                 featured_media_id: entry.featured_media_id ?? null,
                 template: entry.template || null,
@@ -267,7 +264,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
             !force ||
             (await confirmAction({
                 title: 'Delete this entry for good?',
-                message: 'Its content, custom fields and revisions are removed. This cannot be undone.',
+                message: 'Its custom fields and revisions are removed. This cannot be undone.',
                 confirmLabel: 'Delete',
                 danger: true,
             }));
@@ -317,7 +314,20 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                             onChange={(event) => set({ title: event.target.value })}
                         />
                         {main.filter((group) => group.position === 'acf_after_title').map(groupCard)}
-                        <RichText tall value={entry.content ?? ''} onChange={(content) => set({ content })} />
+                        {groups.length === 0 && (
+                            <p className="text-sm text-zinc-500">
+                                No field groups apply to this {type.singular_name.toLowerCase()} yet, so it only has a
+                                title.{' '}
+                                {allows(session, 'fields.manage') && (
+                                    <Link
+                                        className="font-medium text-zinc-900 underline"
+                                        href="/admin/field-groups/new"
+                                    >
+                                        Add a field group
+                                    </Link>
+                                )}
+                            </p>
+                        )}
                     </Card>
                     {main.filter((group) => group.position !== 'acf_after_title').map(groupCard)}
                     <SeoPanel
@@ -325,7 +335,7 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                         onChange={setSeo}
                         analysis={analysis}
                         preview={preview}
-                        source={() => ({ ...seoSubject, fields: entry.fields ?? {}, focus_keyword: seo.focus_keyword })}
+                        source={() => ({ ...seoSubject, focus_keyword: seo.focus_keyword })}
                     />
                 </div>
                 <div className="flex flex-col gap-4">

@@ -102,7 +102,7 @@ pub async fn show(entry: Entry) -> laravel::Result<Json<Value>> {
     let analysis = seo::analyze(
         &entry.title,
         &entry.slug,
-        entry.content.as_deref().unwrap_or_default(),
+        &fields::body(&entry.fields),
         &EntrySeo::of(&entry),
     );
 
@@ -173,7 +173,6 @@ pub struct NewEntry {
     #[validate(exists(Entry::id))]
     parent_id: Option<u64>,
     status: Option<EntryStatus>,
-    content: Option<String>,
     excerpt: Option<String>,
     #[validate(exists(Media::id))]
     featured_media_id: Option<u64>,
@@ -249,7 +248,6 @@ pub async fn store(
         slug,
         path,
         status,
-        content: input.content.clone(),
         excerpt: input.excerpt.clone(),
         featured_media_id: input.featured_media_id,
         template: input.template.clone(),
@@ -280,7 +278,6 @@ pub struct EditEntry {
     slug: Sometimes<String>,
     parent_id: Sometimes<Option<u64>>,
     status: Sometimes<EntryStatus>,
-    content: Sometimes<Option<String>>,
     excerpt: Sometimes<Option<String>>,
     #[validate(exists(Media::id))]
     featured_media_id: Sometimes<Option<u64>>,
@@ -348,9 +345,6 @@ pub async fn update(
 
     if let Sometimes::Present(title) = &input.title {
         update = update.title(title);
-    }
-    if let Sometimes::Present(content) = &input.content {
-        update = update.content(content.clone());
     }
     if let Sometimes::Present(excerpt) = &input.excerpt {
         update = update.excerpt(excerpt.clone());

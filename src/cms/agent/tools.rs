@@ -233,7 +233,6 @@ fn entry_properties() -> Value {
         "title": text("The entry's title."),
         "slug": text("The URL slug. Made from the title when left out."),
         "status": text(STATUSES),
-        "content": text("The body, as HTML."),
         "excerpt": text("A short summary."),
         "parent_id": number("The parent entry, for hierarchical post types."),
         "featured_media_id": number("The featured image's media ID."),
@@ -264,7 +263,7 @@ fn post_type_properties() -> Value {
         "hierarchical": flag("Whether entries can have parents, like pages."),
         "has_archive": flag("Whether the type has an archive page."),
         "is_public": flag("Whether its entries are served by the content API."),
-        "supports": texts("Editor features: any of title, editor, excerpt, thumbnail, page-attributes, revisions."),
+        "supports": texts("Editor features: any of title, excerpt, thumbnail, page-attributes, revisions."),
         "menu_position": number("The position in the admin menu."),
     })
 }
@@ -425,7 +424,7 @@ pub static TOOLS: &[Tool] = &[
     ),
     tool!(
         "create_entry", Writes, "POST" "/entries", "entries.create",
-        "Creates an entry. It starts as a draft unless `status` says otherwise.",
+        "Creates an entry. It starts as a draft unless `status` says otherwise. Entries have no body field: all of their writing goes in custom `fields`.",
         object(
             merged(
                 entry_properties(),
@@ -476,12 +475,12 @@ pub static TOOLS: &[Tool] = &[
     ),
     tool!(
         "analyze_seo", Reads, "POST" "/seo/analyze", "entries.view",
-        "Scores a title, slug, body, and SEO values the way the editor's SEO panel does, without saving anything.",
+        "Scores a title, slug, custom field values, and SEO values the way the editor's SEO panel does, without saving anything. The writing in the fields is what gets scored.",
         object(
             json!({
                 "title": text("The entry's title."),
                 "slug": text("The entry's slug."),
-                "content": text("The body, as HTML."),
+                "fields": structure(ENTRY_FIELDS),
                 "seo": structure(ENTRY_SEO),
             }),
             &[],

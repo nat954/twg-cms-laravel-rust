@@ -277,7 +277,7 @@ export function FieldGroupEditor({ id }: { id: number | null }) {
                 <div className="grid gap-4 sm:grid-cols-3">
                     <Labeled label="Position">
                         <Select value={group.position} onChange={(value) => set({ position: value })}>
-                            <option value="normal">Below the content</option>
+                            <option value="normal">Main column</option>
                             <option value="acf_after_title">After the title</option>
                             <option value="side">Sidebar</option>
                         </Select>

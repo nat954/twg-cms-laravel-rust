@@ -27,7 +27,6 @@ pub struct Entry {
     pub path: String,
     #[default]
     pub status: EntryStatus,
-    pub content: Option<String>,
     pub excerpt: Option<String>,
     pub featured_media_id: Option<u64>,
     pub template: Option<String>,

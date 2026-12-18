@@ -9,7 +9,6 @@ pub struct Revision {
     pub entry_id: u64,
     pub author_id: Option<u64>,
     pub title: String,
-    pub content: Option<String>,
     pub excerpt: Option<String>,
     #[default]
     pub fields: Value,

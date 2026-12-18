@@ -50,3 +50,25 @@ async fn issue(
         .await?
         .plain)
 }
+
+/// A field group giving entries of `post_type` a rich text `body`, the way a
+/// site's own field groups carry its writing.
+pub async fn add_body_field(post_type: &str) -> laravel::Result<crate::models::FieldGroup> {
+    use laravel::db::Json;
+    use serde_json::json;
+
+    let fields =
+        serde_json::from_value(json!([{ "key": "field_body", "label": "Body", "name": "body", "type": "wysiwyg" }]))?;
+    let location = serde_json::from_value(json!([[{ "param": "post_type", "operator": "==", "value": post_type }]]))?;
+
+    laravel::model::create!(crate::models::FieldGroup {
+        key: format!("group_body_{post_type}"),
+        title: "Body",
+        fields: Json(fields),
+        location: Json(location),
+        position: "normal",
+        active: true,
+        show_in_api: true,
+    })
+    .await
+}

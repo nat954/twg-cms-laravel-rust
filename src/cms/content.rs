@@ -161,7 +161,6 @@ impl Presenter {
                     "template": entry.template,
                     "menu_order": entry.menu_order,
                     "excerpt": entry.excerpt,
-                    "content": entry.content,
                     "author": entry.author_id.and_then(|id| resolved.users.get(&id)),
                     "featured_media": entry.featured_media_id.and_then(|id| resolved.media.get(&id)),
                     "fields": fields::format(fields, &entry.fields, &resolved),
