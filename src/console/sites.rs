@@ -22,6 +22,9 @@ pub async fn create(
     /// The site administrator's password.
     #[arg(long)]
     password: String,
+    /// A site template to start from, such as `priority-plumbing`.
+    #[arg(long)]
+    template: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<()> {
     let site = sites::create(NewSite {
@@ -32,6 +35,7 @@ pub async fn create(
         admin_name: "Administrator".to_owned(),
         admin_email: email,
         admin_password: password,
+        template,
     })
     .await?;
 

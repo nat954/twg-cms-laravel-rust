@@ -153,6 +153,15 @@ One install can serve many websites. This is off by default: turn on "Run severa
 - Point each domain at the container. On FlyWP, list them all in `CMS_DOMAIN`, separated by commas, so the proxy routes them and issues their certificates.
 - Each site opens its own pool of database connections when it is first used, so watch Postgres's `max_connections` as the number of sites grows.
 
+## Site templates
+
+A site template is a whole starting point for a site in one JSON document: post types, taxonomies and terms, field groups (ACF JSON), options pages with their values, forms, media, pages with their custom fields and SEO, menus, redirects, and general and SEO settings. Templates live in `database/templates/{slug}/` and are built into the binary.
+
+- Pick one under "Start from a template" when adding a site, apply one to the current site under Site templates in the admin, or run `twg-cms templates:apply priority-plumbing` (add `--site acme` for another site). `templates:list` lists them.
+- Applying only adds what is missing. Anything the site already has with the same slug, key, path or filename is left alone, so applying twice changes nothing.
+- Values point at other records by name, because IDs differ between sites: `{"$entry": "/path"}`, `{"$form": "slug"}` and `{"$media": "key"}`.
+- `priority-plumbing` is the Priority Plumbing & Drainage site: Services, Regions and Suburbs post types, a Service groups taxonomy, 108 pages with all their copy, the Business details, Site sections and Reviews options pages, the quote and callback forms, five menus, and SEO defaults with `noindex` on until go-live.
+
 ## Deploying on FlyWP
 
 The CMS ships as one Docker image. FlyWP's nginx proxy routes a domain to any container on its Docker network that declares `VIRTUAL_HOST`, and issues the certificate named in `LETSENCRYPT_HOST`. `docker-compose.yml` sets that up alongside a Postgres container.

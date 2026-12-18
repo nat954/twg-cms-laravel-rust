@@ -13,8 +13,8 @@ use laravel::model::create;
 use laravel::storage;
 use laravel::validation::invalid;
 
-use crate::cms::install;
 use crate::cms::settings::General;
+use crate::cms::{install, templates};
 use crate::models::{Site, User};
 
 const REMEMBERED_FOR: Duration = Duration::from_secs(30);
@@ -170,6 +170,8 @@ pub struct NewSite {
     pub admin_name: String,
     pub admin_email: String,
     pub admin_password: String,
+    /// The slug of a site template to start the site from.
+    pub template: Option<String>,
 }
 
 /// Lowercases hosts, drops blanks, and refuses one another site already answers to.
@@ -207,7 +209,8 @@ pub async fn claim_domains(domains: &[String], keeping: Option<u64>) -> laravel:
 }
 
 /// Registers a site, builds its schema, and gives it the default roles, post
-/// types, and an administrator. Call from the first site.
+/// types, an administrator, and the template it was asked to start from.
+/// Call from the first site.
 pub async fn create(new: NewSite) -> laravel::Result<Site> {
     let simple = !new.slug.is_empty()
         && new.slug.len() <= 40
@@ -223,6 +226,13 @@ pub async fn create(new: NewSite) -> laravel::Result<Site> {
         invalid!(slug => "Another site already uses this slug.");
     }
 
+    let template = match new.template.as_deref().filter(|slug| !slug.is_empty()) {
+        Some(slug) => match templates::find(slug) {
+            Some(template) => Some(template),
+            None => invalid!(template => "There is no site template with this name."),
+        },
+        None => None,
+    };
     let domains = claim_domains(&new.domains, None).await?;
 
     let site = create!(Site {
@@ -244,7 +254,7 @@ pub async fn create(new: NewSite) -> laravel::Result<Site> {
         db::migrate().await?;
         install::defaults().await?;
 
-        create!(User {
+        let admin = create!(User {
             name: &new.admin_name,
             email: new.admin_email.trim().to_lowercase(),
             password: new.admin_password.as_str(),
@@ -252,6 +262,10 @@ pub async fn create(new: NewSite) -> laravel::Result<Site> {
             email_verified_at: laravel::now(),
         })
         .await?;
+
+        if let Some(template) = template {
+            templates::apply(template, admin.id).await?;
+        }
 
         Ok::<_, laravel::Error>(())
     })

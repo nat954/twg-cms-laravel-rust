@@ -17,6 +17,7 @@ pub mod seo_examples;
 pub mod seo_suggestions;
 pub mod session;
 pub mod settings;
+pub mod site_templates;
 pub mod site_visits;
 pub mod sites;
 pub mod taxonomies;

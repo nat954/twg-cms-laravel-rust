@@ -15,4 +15,5 @@ pub mod schedule;
 pub mod seo;
 pub mod settings;
 pub mod sites;
+pub mod templates;
 pub mod terms;

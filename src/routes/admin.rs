@@ -2,7 +2,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
     agent, entries, field_groups, forms, media, menus, options_pages, post_types, restorations, revisions, roles, seo,
-    seo_examples, seo_suggestions, session, settings, site_visits, sites, taxonomies, terms, tokens, users,
+    seo_examples, seo_suggestions, session, settings, site_templates, site_visits, sites, taxonomies, terms, tokens,
+    users,
 };
 use crate::http::middleware::can;
 
@@ -191,6 +192,11 @@ pub fn routes(route: &mut Router) {
         });
 
         route.middleware(can("settings.manage")).group(|route| {
+            route.get("/site-templates", site_templates::index);
+            route.post(
+                "/site-templates/{template}/applications",
+                site_templates::applications::store,
+            );
             route.get("/settings", settings::show);
             route.put("/settings", settings::update);
             route.get("/cache", settings::cache);
