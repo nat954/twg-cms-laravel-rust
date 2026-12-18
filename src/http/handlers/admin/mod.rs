@@ -4,6 +4,7 @@
 pub mod agent;
 pub mod entries;
 pub mod field_groups;
+pub mod forms;
 pub mod media;
 pub mod menus;
 pub mod options_pages;

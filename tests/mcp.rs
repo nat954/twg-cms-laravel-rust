@@ -260,3 +260,49 @@ async fn a_stateless_client_names_its_version_on_every_request(app: Application)
 
     Ok(())
 }
+
+#[laravel::test]
+async fn forms_are_built_and_their_entries_read_over_mcp(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().administrator().create().await?;
+    let key = mcp_key(&admin).await?;
+
+    let created = app
+        .post("/api/mcp")
+        .token(&key)
+        .json(tool_call(
+            "create_form",
+            json!({
+                "title": "Newsletter",
+                "fields": [{ "type": "email", "label": "Email", "required": true }],
+            }),
+        ))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .json();
+    let form: serde_json::Value =
+        serde_json::from_str(created["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let id = form["data"]["id"].as_u64().unwrap();
+
+    app.post("/api/v1/forms/newsletter/submissions")
+        .json(json!({ "fields": { "email": "sam@example.com" } }))
+        .await
+        .assert_created();
+
+    let listed = app
+        .post("/api/mcp")
+        .token(&key)
+        .json(tool_call("list_form_entries", json!({ "form": id, "unread": true })))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .json();
+    assert!(
+        listed["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("sam@example.com")
+    );
+
+    Ok(())
+}
