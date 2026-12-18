@@ -23,8 +23,16 @@ import {
     Terms,
     Users,
 } from '../../admin/screens/resources';
-import { allows, SessionContext, type Session } from '../../admin/session';
-import { Loading, ToastProvider, useLoad } from '../../admin/ui';
+import {
+    allows,
+    languagesOf,
+    SessionContext,
+    setWorkingLanguage,
+    useSession,
+    useWorkingLanguage,
+    type Session,
+} from '../../admin/session';
+import { Loading, Select, ToastProvider, useAction, useLoad } from '../../admin/ui';
 
 let remembered: Omit<Session, 'reload'> | null = null;
 
@@ -66,6 +74,55 @@ interface NavItem {
     href: string;
     needs?: string;
     children?: NavItem[];
+}
+
+/** Moves to another site's admin. Shown to people who manage the install's sites. */
+function SiteSwitcher({ session }: { session: Session }) {
+    const { run } = useAction();
+
+    if (session.sites.length === 0) {
+        return null;
+    }
+
+    const visit = (slug: string) => {
+        if (slug !== session.site.slug) {
+            void run(async () => {
+                window.location.assign((await api('POST', '/site-visits', { site: slug })).url);
+            });
+        }
+    };
+
+    return (
+        <Select className="w-48" value={session.site.slug} aria-label="Site" onChange={visit}>
+            <option value="">{session.site.primary ? session.general.site_name || 'First site' : 'First site'}</option>
+            {session.sites.map((site) => (
+                <option key={site.slug} value={site.slug}>
+                    {site.name}
+                </option>
+            ))}
+        </Select>
+    );
+}
+
+/** Picks the language the admin works in, on sites with several. */
+function LanguageSwitcher() {
+    const languages = languagesOf(useSession());
+    const working = useWorkingLanguage();
+
+    if (languages.length === 0) {
+        return null;
+    }
+
+    return (
+        <Select className="w-44" value={working} aria-label="Working language" onChange={setWorkingLanguage}>
+            <option value="">All languages</option>
+            {languages.map((language) => (
+                <option key={language.code} value={language.code}>
+                    {language.name}
+                </option>
+            ))}
+        </Select>
+    );
 }
 
 function termsLink(taxonomy: { name: string; slug: string }): NavItem {
@@ -196,7 +253,11 @@ function Shell({ session }: { session: Session }) {
                     >
                         Menu
                     </button>
-                    <span className="ml-auto text-sm text-zinc-600">{session.user.name}</span>
+                    <div className="ml-auto flex items-center gap-2">
+                        <SiteSwitcher session={session} />
+                        <LanguageSwitcher />
+                    </div>
+                    <span className="text-sm text-zinc-600">{session.user.name}</span>
                     <button
                         type="button"
                         className="rounded-md border border-zinc-300 px-2.5 py-1 text-sm hover:bg-zinc-50"

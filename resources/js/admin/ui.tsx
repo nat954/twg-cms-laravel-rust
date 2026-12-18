@@ -173,7 +173,7 @@ export function Select({
                 }}
                 className={`${control} flex items-center justify-between gap-2 text-left`}
             >
-                <span className={`truncate ${selected?.value ? '' : 'text-zinc-500'}`}>
+                <span className={`truncate ${selected ? '' : 'text-zinc-500'}`}>
                     {selected?.label ?? placeholder}
                 </span>
                 <svg

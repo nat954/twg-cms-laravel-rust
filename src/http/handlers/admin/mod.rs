@@ -13,6 +13,7 @@ pub mod roles;
 pub mod seo;
 pub mod session;
 pub mod settings;
+pub mod site_visits;
 pub mod sites;
 pub mod taxonomies;
 pub mod terms;

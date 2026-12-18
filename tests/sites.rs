@@ -102,6 +102,36 @@ async fn each_site_keeps_its_own_content_users_and_keys(app: Application) -> lar
         .to_owned();
     disk.assert_exists(&upload).await;
 
+    // An administrator of the first site is handed a pass that signs them in to the second.
+    let link = app
+        .post("/api/v1/admin/site-visits")
+        .token(&token)
+        .json(json!({ "site": slug }))
+        .await
+        .assert_ok()
+        .json()["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(link.contains(&domain));
+    let arrival = &link[link.find("/admin/switch").unwrap()..];
+
+    app.get(arrival)
+        .header("host", &domain)
+        .await
+        .assert_redirect_to("/admin");
+    app.get(arrival).await.assert_forbidden();
+    app.get("/admin/switch?pass=made-up")
+        .header("host", &domain)
+        .await
+        .assert_forbidden();
+    app.post("/api/v1/admin/site-visits")
+        .header("host", &domain)
+        .token(&theirs)
+        .json(json!({ "site": "" }))
+        .await
+        .assert_forbidden();
+
     // Only the first site manages sites.
     app.get("/api/v1/admin/sites")
         .header("host", &domain)

@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, query, type Json } from '../api';
 import { EntryPicker, FieldSet, MediaPicker, RichText } from '../fields';
-import { allows, languagesOf, useSession } from '../session';
+import { allows, languagesOf, useSession, useWorkingLanguage } from '../session';
 import {
     Badge,
     Button,
@@ -37,7 +37,7 @@ export function Entries({ type }: { type: Json }) {
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [status, setStatus] = useState('');
-    const [language, setLanguage] = useState('');
+    const language = useWorkingLanguage();
     const languages = languagesOf(useSession());
     const { data, error } = useLoad(`/entries${query({ post_type: type.slug, page, search, status, language })}`);
 
@@ -78,24 +78,6 @@ export function Entries({ type }: { type: Json }) {
                         </option>
                     ))}
                 </Select>
-                {languages.length > 0 && (
-                    <Select
-                        className="max-w-44"
-                        value={language}
-                        aria-label="Language"
-                        onChange={(value) => {
-                            setLanguage(value);
-                            setPage(1);
-                        }}
-                    >
-                        <option value="">Any language</option>
-                        {languages.map((option) => (
-                            <option key={option.code} value={option.code}>
-                                {option.name}
-                            </option>
-                        ))}
-                    </Select>
-                )}
             </div>
             {data ? (
                 <>
@@ -161,7 +143,8 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
     const [saves, setSaves] = useState(0);
     const { run, busy } = useAction();
     const languages = languagesOf(session);
-    const language: string = entry?.language || languages[0]?.code || '';
+    const working = useWorkingLanguage();
+    const language: string = entry?.language || working || languages[0]?.code || '';
     const translations: Json[] = loaded?.translations ?? [];
 
     useEffect(() => {

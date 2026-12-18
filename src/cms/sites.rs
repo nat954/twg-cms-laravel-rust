@@ -58,6 +58,13 @@ async fn sites() -> laravel::Result<Sites> {
     Ok(Sites::default())
 }
 
+/// Every site but the first, read from the first site's tables wherever the caller is.
+pub async fn registry() -> laravel::Result<Vec<Site>> {
+    let primary = laravel::config().database.default.clone();
+
+    db::using_connection(primary, Site::query().order_by(Site::name).get()).await
+}
+
 impl Sites {
     /// Every site but the first. Call from outside any site's scope.
     pub async fn all(&self) -> laravel::Result<Known> {

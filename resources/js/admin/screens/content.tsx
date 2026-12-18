@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { api, type Json } from '../api';
 import { EntryPicker, FieldSet, MediaPicker, MediaThumb, moved, uploadMedia, useWindowFileDrop } from '../fields';
-import { allows, useSession, languagesOf } from '../session';
+import { allows, useSession, languagesOf, useWorkingLanguage } from '../session';
 import {
     Button,
     Card,
@@ -262,6 +262,8 @@ export function MediaLibrary() {
 export function Menus() {
     const { data, error, reload } = useLoad('/menus');
     const { run } = useAction();
+    const languages = languagesOf(useSession());
+    const working = useWorkingLanguage();
 
     if (!data) {
         return <Loading error={error} />;
@@ -278,7 +280,7 @@ export function Menus() {
                 }
             />
             <Table
-                rows={data.data}
+                rows={data.data.filter((row: Json) => !working || (row.language ?? languages[0]?.code) === working)}
                 columns={[
                     {
                         label: 'Name',
@@ -292,6 +294,9 @@ export function Menus() {
                         ),
                     },
                     { label: 'Location', render: (row) => row.location ?? '' },
+                    ...(languages.length > 0
+                        ? [{ label: 'Language', render: (row: Json) => row.language ?? languages[0].code }]
+                        : []),
                     { label: 'Items', render: (row) => row.items.length },
                     {
                         label: 'API',
@@ -322,7 +327,10 @@ export function Menus() {
 export function MenuEditor({ slug }: { slug: string | null }) {
     const session = useSession();
     const { data, error } = useLoad(slug ? `/menus/${slug}` : null);
-    const [menu, setMenu] = useState<Json>(() => (slug ? null : { name: '', location: '', items: [], fields: {} }));
+    const working = useWorkingLanguage();
+    const [menu, setMenu] = useState<Json>(() =>
+        slug ? null : { name: '', location: '', language: working || undefined, items: [], fields: {} },
+    );
     const { run, busy } = useAction();
 
     useEffect(() => {

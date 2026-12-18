@@ -17,6 +17,7 @@ use crate::models::{Taxonomy, Term};
 #[laravel::query]
 pub struct TermFilters {
     taxonomy: String,
+    language: Option<String>,
 }
 
 pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<TermFilters>) -> laravel::Result<Json<Value>> {
@@ -24,6 +25,15 @@ pub async fn index(Query(listing): Query<Listing>, Query(filters): Query<TermFil
 
     if let Some(search) = &listing.search {
         query = query.filter(Term::name.contains(search) | Term::slug.contains(search));
+    }
+
+    let languages = Languages::load().await?;
+    if let Some(code) = filters.language.as_deref().filter(|code| languages.knows(code)) {
+        query = if languages.is_default(Some(code)) {
+            query.filter(Term::language.is_null() | Term::language.eq(code))
+        } else {
+            query.filter(Term::language.eq(code))
+        };
     }
 
     let total = query.clone().count().await?;

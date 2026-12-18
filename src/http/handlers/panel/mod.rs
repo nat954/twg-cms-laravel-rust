@@ -3,6 +3,7 @@
 
 pub mod login;
 pub mod screens;
+pub mod site_visits;
 
 use laravel::inertia::{self, Page, props};
 

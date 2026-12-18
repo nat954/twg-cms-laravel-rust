@@ -1,13 +1,25 @@
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use super::site_visits;
 use crate::cms::access::{AccessCache, CAPABILITIES};
 use crate::cms::settings::General;
 use crate::cms::sites;
 use crate::models::{Entry, EntryStatus, Media, OptionsPage, PostType, Taxonomy, User};
 
 /// What the admin needs to draw itself for the signed-in user.
-pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Value>> {
+pub async fn show(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Json<Value>> {
+    let other_sites: Vec<Value> = if site_visits::may_switch(&user, &request).await? {
+        sites::registry()
+            .await?
+            .iter()
+            .filter(|site| site.active)
+            .map(|site| json!({ "slug": site.slug, "name": site.name }))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     let cache = laravel::resolve::<AccessCache>().await?;
     let mut capabilities: Vec<String> = cache.capabilities(&user.role).await?.iter().cloned().collect();
     capabilities.sort();
@@ -33,6 +45,8 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<J
             "options_pages": options_pages,
             "general": General::read().await?,
             "site": { "slug": sites::current(), "primary": sites::is_primary() },
+            // The sites this user may switch to, besides the first.
+            "sites": other_sites,
         }
     })))
 }

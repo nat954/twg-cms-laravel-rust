@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { api, type Json } from '../api';
-import { allows, useSession, languagesOf } from '../session';
+import { allows, languagesOf, useSession, useWorkingLanguage } from '../session';
 import { Badge, Button, Card, formatDate, Loading, useAction, useLoad } from '../ui';
 import { Crud } from './crud';
 
@@ -482,6 +482,7 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
     const session = useSession();
     const manage = allows(session, 'terms.manage');
     const all = useLoad(`/terms?taxonomy=${taxonomy.slug}&per_page=200`);
+    const working = useWorkingLanguage();
 
     if (!all.data) {
         return <Loading error={all.error} />;
@@ -494,8 +495,9 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
         <Crud
             title={taxonomy.name}
             description={taxonomy.description}
+            key={working}
             path="/terms"
-            params={{ taxonomy: taxonomy.slug }}
+            params={{ taxonomy: taxonomy.slug, language: working }}
             searchable
             canEdit={manage}
             canDelete={() => manage}
@@ -535,6 +537,7 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
                               name: 'language',
                               label: 'Language',
                               kind: 'select' as const,
+                              initial: working || languages[0].code,
                               options: languages.map((language) => ({ value: language.code, label: language.name })),
                           },
                           {

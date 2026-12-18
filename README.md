@@ -122,6 +122,7 @@ One install can serve many websites. Each site has its own content, users, roles
 - The first site is the one a fresh install gives you. It answers any domain no other site claims, and its administrators manage the others under Sites in the admin.
 - Add a site in the admin, over `POST /api/v1/admin/sites`, or with `twg-cms sites:create acme --domain cms.acme.com --email owner@acme.com --password ...`.
 - A site's admin is at `https://{its domain}/admin` and its API at `https://{its domain}/api/v1`. A token or login from one site opens nothing on another.
+- People who manage sites get a site switcher in the admin header. Picking a site signs them in there as the user with their email, creating that user as an administrator on a first visit.
 - Each site lives in its own Postgres schema (`site_{slug}`) in the same database. `twg-cms sites:migrate` brings them up to date, and the container runs it on start.
 - Point each domain at the container. On FlyWP, list them all in `CMS_DOMAIN`, separated by commas, so the proxy routes them and issues their certificates.
 - Each site opens its own pool of database connections when it is first used, so watch Postgres's `max_connections` as the number of sites grows.

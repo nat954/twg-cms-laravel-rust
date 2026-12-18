@@ -2,7 +2,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
     entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session,
-    settings, sites, taxonomies, terms, tokens, users,
+    settings, site_visits, sites, taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -130,6 +130,8 @@ pub fn routes(route: &mut Router) {
             route.put("/roles/{role}", roles::update);
             route.delete("/roles/{role}", roles::destroy);
         });
+
+        route.post("/site-visits", site_visits::store);
 
         route.middleware(can("sites.manage")).group(|route| {
             route.get("/sites", sites::index);

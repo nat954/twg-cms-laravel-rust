@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { Json } from './api';
 
 export interface Session {
@@ -11,6 +11,8 @@ export interface Session {
     general: Json;
     /** Which of the install's websites this admin belongs to. */
     site: { slug: string; primary: boolean };
+    /** The other sites this user may switch to. Empty when they may not switch. */
+    sites: { slug: string; name: string }[];
     reload: () => void;
 }
 
@@ -47,6 +49,35 @@ export function languagesOf(session: Session): SiteLanguage[] {
         code: language.code,
         name: language.name || language.code.toUpperCase(),
     }));
+}
+
+const LANGUAGE_KEY = 'twg-cms.language';
+const languageListeners = new Set<() => void>();
+
+/** Chooses the language the admin works in. An empty code means every language. */
+export function setWorkingLanguage(code: string): void {
+    window.localStorage.setItem(LANGUAGE_KEY, code);
+    languageListeners.forEach((listener) => listener());
+}
+
+/**
+ * The language picked in the header, which lists are narrowed to and new
+ * content starts in. Empty for every language, and always empty on a site
+ * with one language.
+ */
+export function useWorkingLanguage(): string {
+    const languages = languagesOf(useSession());
+    const stored = useSyncExternalStore(
+        (listener) => {
+            languageListeners.add(listener);
+
+            return () => languageListeners.delete(listener);
+        },
+        () => window.localStorage.getItem(LANGUAGE_KEY) ?? '',
+        () => '',
+    );
+
+    return languages.some((language) => language.code === stored) ? stored : '';
 }
 
 export function allows(session: Session, capability: string): boolean {
