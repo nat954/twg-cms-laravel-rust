@@ -664,7 +664,7 @@ function ids(value: Json): number[] {
 }
 
 /** Looks up the records behind stored ids, so a picker can show what was chosen. */
-function useRecords(chosen: number[], path: (id: number) => string): Record<number, Json> {
+export function useRecords(chosen: number[], path: (id: number) => string): Record<number, Json> {
     const [records, setRecords] = useState<Record<number, Json>>({});
     const wanted = chosen.join(',');
 
