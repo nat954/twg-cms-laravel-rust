@@ -1,8 +1,9 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    agent, entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo,
-    seo_examples, seo_suggestions, session, settings, site_visits, sites, taxonomies, terms, tokens, users,
+    agent, entries, field_groups, forms, media, menus, options_pages, post_types, restorations, revisions, roles, seo,
+    seo_examples, seo_suggestions, session, settings, site_templates, site_visits, sites, taxonomies, terms, tokens,
+    users,
 };
 use crate::http::middleware::can;
 
@@ -98,6 +99,25 @@ pub fn routes(route: &mut Router) {
             route.delete("/field-groups/{field_group}", field_groups::destroy);
         });
 
+        route.middleware(can("entries.view")).group(|route| {
+            route.get("/forms", forms::index);
+            route.get("/forms/{form}", forms::show);
+        });
+        route.middleware(can("forms.manage")).group(|route| {
+            route.post("/forms", forms::store);
+            route.put("/forms/{form}", forms::update);
+            route.delete("/forms/{form}", forms::destroy);
+            route.post("/forms/{form}/copies", forms::copies::store);
+        });
+        route.middleware(can("forms.entries")).group(|route| {
+            route.get("/forms/{form}/entries", forms::entries::index);
+            route.get("/forms/{form}/entries/export", forms::exports::show);
+            route.get("/form-entries/{form_entry}", forms::entries::show);
+            route.put("/form-entries/{form_entry}", forms::entries::update);
+            route.delete("/form-entries/{form_entry}", forms::entries::destroy);
+            route.get("/form-entries/{form_entry}/files/{field}/{index}", forms::files::show);
+        });
+
         route.get("/options-pages", options_pages::index);
         route.get("/options-pages/{options_page}/values", options_pages::values);
         route.put("/options-pages/{options_page}/values", options_pages::update_values);
@@ -172,6 +192,11 @@ pub fn routes(route: &mut Router) {
         });
 
         route.middleware(can("settings.manage")).group(|route| {
+            route.get("/site-templates", site_templates::index);
+            route.post(
+                "/site-templates/{template}/applications",
+                site_templates::applications::store,
+            );
             route.get("/settings", settings::show);
             route.put("/settings", settings::update);
             route.get("/cache", settings::cache);

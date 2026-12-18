@@ -301,7 +301,7 @@ fn field_group_properties() -> Value {
         "fields": json!({
             "type": "array",
             "items": { "type": "object" },
-            "description": "Field definitions in ACF's JSON shape. Each has `label`, `name` (snake_case), and `type`: one of text, textarea, number, range, email, url, password, wysiwyg, oembed, image, file, gallery, select, checkbox, radio, button_group, true_false, link, post_object, page_link, relationship, user, google_map, date_picker, date_time_picker, time_picker, color_picker, icon_picker, message, accordion, tab, group, repeater, flexible_content, clone. Optional: `instructions`, `required`, `default_value`, `choices` (list of {value, label}), `multiple`, `min`, `max`, `post_type` (list), `return_format`. `group` and `repeater` take `sub_fields`; `flexible_content` takes `layouts`, each with `name`, `label`, and `sub_fields`.",
+            "description": "Field definitions in ACF's JSON shape. Each has `label`, `name` (snake_case), and `type`: one of text, textarea, number, range, email, url, password, wysiwyg, oembed, image, file, gallery, select, checkbox, radio, button_group, true_false, link, post_object, page_link, relationship, user, google_map, date_picker, date_time_picker, time_picker, color_picker, icon_picker, form (embeds one of the site's forms by ID), message, accordion, tab, group, repeater, flexible_content, clone. Optional: `instructions`, `required`, `default_value`, `choices` (list of {value, label}), `multiple`, `min`, `max`, `post_type` (list), `return_format`. `group` and `repeater` take `sub_fields`; `flexible_content` takes `layouts`, each with `name`, `label`, and `sub_fields`.",
         }),
         "location": json!({
             "type": "array",
@@ -339,6 +339,21 @@ fn options_page_properties() -> Value {
         "capability": text("The capability needed to edit its values. Defaults to `options.manage`."),
         "menu_position": number("The position in the admin menu."),
         "show_in_api": flag("Whether its values are served by the content API."),
+    })
+}
+
+fn form_properties() -> Value {
+    json!({
+        "title": text("The form's title."),
+        "slug": text("The form's slug, used in its API address. Made from the title when left out."),
+        "description": text("A description shown above the form."),
+        "active": flag("Whether the form takes submissions."),
+        "fields": json!({
+            "type": "array",
+            "items": { "type": "object" },
+            "description": "The form's fields, in order. Each has `type` and `label`, and a `name` (snake_case, made from the label when left out) that values are submitted under. Types: text, textarea, email, phone, number, url, select, radio, checkbox, consent (one box to tick), date, time, name (first and last), address, file, hidden, html (shows `content`), section (a heading), page (starts the next page; `next_label`, `previous_label`). Optional: `description`, `placeholder`, `required`, `error_message`, `default_value`, `choices` (list of {value, label} or strings), `multiple`, `min`, `max`, `max_length`, `pattern` (a regular expression) with `pattern_message`, `allowed_extensions`, `max_file_size` (MB), `max_files`, `width` (full, half, third), `css_class`, and `conditions`: {action: show or hide, match: all or any, rules: [{field: another field's name, operator: is, is_not, contains, not_contains, starts_with, ends_with, greater_than, less_than, is_empty, is_not_empty, value}]}. Keep each field's `id` when changing a form.",
+        }),
+        "settings": structure("Everything but the fields: `submit_label`; `confirmations` (list of {name, type: message or redirect, message, url, conditions}; the first whose conditions match is used); `notifications` (list of {name, active, to, cc, bcc, reply_to, from_name, subject, message, conditions}); `store_entries`; `save_ip`; `honeypot`; `min_seconds`; `limit_entries`; `closed_message`. Messages, subjects and addresses take merge tags: `{field_name}`, `{all_fields}`, `{form_title}`, `{entry_id}`, `{entry_url}`, `{source_url}`, `{date}`. Left out, the settings stay as they are."),
     })
 }
 
@@ -631,6 +646,79 @@ pub static TOOLS: &[Tool] = &[
         "delete_menu", Deletes, "DELETE" "/menus/{slug}", "menus.manage",
         "Deletes a menu.",
         slug_only(),
+    ),
+    // Forms
+    tool!(
+        "list_forms", Reads, "GET" "/forms", "entries.view",
+        "Lists the site's forms, with how many entries each has and how many are unread.",
+        with_paging(json!({})),
+    ),
+    tool!(
+        "get_form", Reads, "GET" "/forms/{id}", "entries.view",
+        "One form with its fields and settings.",
+        id_only(),
+    ),
+    tool!(
+        "create_form", Writes, "POST" "/forms", "forms.manage",
+        "Creates a form that frontends can render and visitors submit. It starts with a confirmation message and a notification email to the current user.",
+        object(form_properties(), &["title"]),
+    ),
+    tool!(
+        "update_form", Writes, "PUT" "/forms/{form}", "forms.manage",
+        "Changes a form. `fields` and `settings` replace what the form had, so read it first and send back every field you want kept. Left out, they stay as they are.",
+        object(
+            merged(json!({ "form": number("The ID of the form to change.") }), form_properties()),
+            &["form", "title"],
+        ),
+    ),
+    tool!(
+        "duplicate_form", Writes, "POST" "/forms/{form}/copies", "forms.manage",
+        "Copies a form with its fields and settings but no entries. The copy starts switched off.",
+        object(json!({ "form": number("The ID of the form to copy.") }), &["form"]),
+    ),
+    tool!(
+        "delete_form", Deletes, "DELETE" "/forms/{id}", "forms.manage",
+        "Deletes a form with all its entries and uploaded files.",
+        id_only(),
+    ),
+    tool!(
+        "list_form_entries", Reads, "GET" "/forms/{form}/entries", "forms.entries",
+        "Lists a form's entries, newest first, with each answer as a person reads it.",
+        object(
+            merged(
+                Value::Object(paging()),
+                json!({
+                    "form": number("The form's ID."),
+                    "status": text("One of active, spam, trash. Defaults to active."),
+                    "unread": flag("Only entries nobody has opened."),
+                    "starred": flag("Only starred entries."),
+                }),
+            ),
+            &["form"],
+        ),
+    ),
+    tool!(
+        "get_form_entry", Reads, "GET" "/form-entries/{id}", "forms.entries",
+        "One form entry with its answers. Opening it marks it read.",
+        id_only(),
+    ),
+    tool!(
+        "update_form_entry", Writes, "PUT" "/form-entries/{entry}", "forms.entries",
+        "Marks a form entry read or unread, stars it, or moves it to spam or the trash.",
+        object(
+            json!({
+                "entry": number("The entry's ID."),
+                "read": flag("Whether it has been read."),
+                "starred": flag("Whether it is starred."),
+                "status": text("One of active, spam, trash."),
+            }),
+            &["entry"],
+        ),
+    ),
+    tool!(
+        "delete_form_entry", Deletes, "DELETE" "/form-entries/{id}", "forms.entries",
+        "Deletes a form entry and the files uploaded with it.",
+        id_only(),
     ),
     // Post types
     tool!(

@@ -19,6 +19,7 @@ import {
     PostTypes,
     Redirects,
     Sites,
+    SiteTemplates,
     Roles,
     Taxonomies,
     TermEditor,
@@ -91,6 +92,7 @@ const icons = {
     key: 'M12.5 11.5a4 4 0 1 0-3.8-2.8L3.5 14v2.5H6V15h1.5v-1.5H9l1.2-1.2c.7.2 1.5.3 2.3.2zM13.5 7h.01',
     cog: 'M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M5 15l1.4-1.4M13.6 6.4 15 5',
     spark: 'M10 3v3M10 14v3M3 10h3M14 10h3M5.5 5.5l2 2M12.5 12.5l2 2M14.5 5.5l-2 2M7.5 12.5l-2 2',
+    layers: 'm10 3 7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5 10 17l7-3.5',
     globe: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2 2 3 4.5 3 7s-1 5-3 7c-2-2-3-4.5-3-7s1-5 3-7z',
 } as const;
 
@@ -169,7 +171,12 @@ function LanguageSwitcher() {
 }
 
 function termsLink(taxonomy: { name: string; slug: string }): NavItem {
-    return { label: taxonomy.name, href: `/admin/terms/${taxonomy.slug}`, icon: 'tag', needs: 'entries.view' };
+    return {
+        label: taxonomy.name,
+        href: `/admin/terms/${taxonomy.slug}`,
+        icon: 'tag',
+        needs: 'entries.view',
+    };
 }
 
 function Shell({ session }: { session: Session }) {
@@ -200,8 +207,18 @@ function Shell({ session }: { session: Session }) {
                             !session.post_types.some((type) => (taxonomy.post_types ?? []).includes(type.slug)),
                     )
                     .map(termsLink),
-                { label: 'Media', href: '/admin/media', icon: 'image', needs: 'media.view' },
-                { label: 'Menus', href: '/admin/menus', icon: 'menu', needs: 'menus.manage' },
+                {
+                    label: 'Media',
+                    href: '/admin/media',
+                    icon: 'image',
+                    needs: 'media.view',
+                },
+                {
+                    label: 'Menus',
+                    href: '/admin/menus',
+                    icon: 'menu',
+                    needs: 'menus.manage',
+                },
                 ...session.options_pages.map((page) => ({
                     label: page.menu_title || page.title,
                     href: `/admin/options/${page.slug}`,
@@ -213,29 +230,92 @@ function Shell({ session }: { session: Session }) {
         [
             'Structure',
             [
-                { label: 'Field groups', href: '/admin/field-groups', icon: 'fields', needs: 'fields.manage' },
-                { label: 'Post types', href: '/admin/post-types', icon: 'cube', needs: 'post_types.manage' },
-                { label: 'Taxonomies', href: '/admin/taxonomies', icon: 'tag', needs: 'post_types.manage' },
-                { label: 'Options pages', href: '/admin/options-pages', icon: 'sliders', needs: 'fields.manage' },
+                {
+                    label: 'Field groups',
+                    href: '/admin/field-groups',
+                    icon: 'fields',
+                    needs: 'fields.manage',
+                },
+                {
+                    label: 'Post types',
+                    href: '/admin/post-types',
+                    icon: 'cube',
+                    needs: 'post_types.manage',
+                },
+                {
+                    label: 'Taxonomies',
+                    href: '/admin/taxonomies',
+                    icon: 'tag',
+                    needs: 'post_types.manage',
+                },
+                {
+                    label: 'Options pages',
+                    href: '/admin/options-pages',
+                    icon: 'sliders',
+                    needs: 'fields.manage',
+                },
+                {
+                    label: 'Site templates',
+                    href: '/admin/site-templates',
+                    icon: 'layers',
+                    needs: 'settings.manage',
+                },
             ],
         ],
         [
             'SEO',
             [
-                { label: 'SEO settings', href: '/admin/seo', icon: 'search', needs: 'seo.manage' },
-                { label: 'Redirects', href: '/admin/redirects', icon: 'redirect', needs: 'seo.manage' },
+                {
+                    label: 'SEO settings',
+                    href: '/admin/seo',
+                    icon: 'search',
+                    needs: 'seo.manage',
+                },
+                {
+                    label: 'Redirects',
+                    href: '/admin/redirects',
+                    icon: 'redirect',
+                    needs: 'seo.manage',
+                },
             ],
         ],
         [
             'Access',
             [
-                { label: 'Users', href: '/admin/users', icon: 'users', needs: 'users.view' },
-                { label: 'Roles', href: '/admin/roles', icon: 'shield', needs: 'roles.manage' },
+                {
+                    label: 'Users',
+                    href: '/admin/users',
+                    icon: 'users',
+                    needs: 'users.view',
+                },
+                {
+                    label: 'Roles',
+                    href: '/admin/roles',
+                    icon: 'shield',
+                    needs: 'roles.manage',
+                },
                 { label: 'API keys', href: '/admin/api-keys', icon: 'key' },
-                { label: 'Settings', href: '/admin/settings', icon: 'cog', needs: 'settings.manage' },
-                { label: 'AI assistant', href: '/admin/assistant', icon: 'spark', needs: 'settings.manage' },
+                {
+                    label: 'Settings',
+                    href: '/admin/settings',
+                    icon: 'cog',
+                    needs: 'settings.manage',
+                },
+                {
+                    label: 'AI assistant',
+                    href: '/admin/assistant',
+                    icon: 'spark',
+                    needs: 'settings.manage',
+                },
                 ...(session.site?.manages_sites
-                    ? [{ label: 'Sites', href: '/admin/sites', icon: 'globe' as const, needs: 'sites.manage' }]
+                    ? [
+                          {
+                              label: 'Sites',
+                              href: '/admin/sites',
+                              icon: 'globe' as const,
+                              needs: 'sites.manage',
+                          },
+                      ]
                     : []),
             ],
         ],
@@ -433,6 +513,8 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
             return <SeoSettings />;
         case 'sites':
             return session.site?.manages_sites ? <Sites /> : <NotFound />;
+        case 'site-templates':
+            return allows(session, 'settings.manage') ? <SiteTemplates /> : <NotFound />;
         case 'redirects':
             return <Redirects />;
         case 'users':

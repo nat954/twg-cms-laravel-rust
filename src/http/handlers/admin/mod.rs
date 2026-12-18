@@ -4,6 +4,7 @@
 pub mod agent;
 pub mod entries;
 pub mod field_groups;
+pub mod forms;
 pub mod media;
 pub mod menus;
 pub mod options_pages;
@@ -16,6 +17,7 @@ pub mod seo_examples;
 pub mod seo_suggestions;
 pub mod session;
 pub mod settings;
+pub mod site_templates;
 pub mod site_visits;
 pub mod sites;
 pub mod taxonomies;

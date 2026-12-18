@@ -32,6 +32,8 @@ pub struct NewSiteInput {
     admin_email: String,
     #[validate(required, min_length(12), max_length(200))]
     admin_password: String,
+    #[validate(max_length(80))]
+    template: Option<String>,
 }
 
 pub async fn store(Valid(input): Valid<NewSiteInput>) -> laravel::Result<(StatusCode, Json<Value>)> {
@@ -52,6 +54,7 @@ pub async fn store(Valid(input): Valid<NewSiteInput>) -> laravel::Result<(Status
         admin_name: input.admin_name.clone(),
         admin_email: input.admin_email.clone(),
         admin_password: input.admin_password.clone(),
+        template: input.template.clone(),
     })
     .await?;
 

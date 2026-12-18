@@ -33,19 +33,32 @@ export function PostTypes() {
             onSaved={session.reload}
             canDelete={(row) => !row.is_system}
             columns={[
-                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
-                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                {
+                    label: 'Name',
+                    render: (row) => <span className="font-medium">{row.name}</span>,
+                },
+                {
+                    label: 'Slug',
+                    render: (row) => <code className="text-xs">{row.slug}</code>,
+                },
                 {
                     label: 'URL base',
                     render: (row) => (
                         <code className="text-xs">/{row.slug === 'page' ? '' : (row.rewrite_slug ?? row.slug)}</code>
                     ),
                 },
-                { label: 'API', render: (row) => <code className="text-xs">/api/v1/entries/{row.slug}</code> },
+                {
+                    label: 'API',
+                    render: (row) => <code className="text-xs">/api/v1/entries/{row.slug}</code>,
+                },
             ]}
             fields={[
                 { name: 'name', label: 'Plural name', required: true },
-                { name: 'singular_name', label: 'Singular name', required: true },
+                {
+                    name: 'singular_name',
+                    label: 'Singular name',
+                    required: true,
+                },
                 {
                     name: 'slug',
                     label: 'Slug',
@@ -59,17 +72,34 @@ export function PostTypes() {
                     hint: 'Entries live under /{base}/{slug}. Defaults to the slug.',
                 },
                 { name: 'description', label: 'Description', kind: 'textarea' },
-                { name: 'hierarchical', label: 'Hierarchical (entries can have parents)', kind: 'checkbox' },
-                { name: 'has_archive', label: 'Has an archive', kind: 'checkbox', initial: true },
+                {
+                    name: 'hierarchical',
+                    label: 'Hierarchical (entries can have parents)',
+                    kind: 'checkbox',
+                },
+                {
+                    name: 'has_archive',
+                    label: 'Has an archive',
+                    kind: 'checkbox',
+                    initial: true,
+                },
                 {
                     name: 'is_public',
                     label: 'Public (served by the content API and sitemap)',
                     kind: 'checkbox',
                     initial: true,
                 },
-                { name: 'menu_position', label: 'Menu position', kind: 'number', initial: 20 },
+                {
+                    name: 'menu_position',
+                    label: 'Menu position',
+                    kind: 'number',
+                    initial: 20,
+                },
             ]}
-            toBody={(values) => ({ ...values, menu_position: values.menu_position ?? 0 })}
+            toBody={(values) => ({
+                ...values,
+                menu_position: values.menu_position ?? 0,
+            })}
         />
     );
 }
@@ -96,7 +126,10 @@ export function OptionsPages() {
                         </Link>
                     ),
                 },
-                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                {
+                    label: 'Slug',
+                    render: (row) => <code className="text-xs">{row.slug}</code>,
+                },
                 {
                     label: 'API',
                     render: (row) =>
@@ -111,10 +144,23 @@ export function OptionsPages() {
                 { name: 'title', label: 'Title', required: true },
                 { name: 'slug', label: 'Slug', required: true, onlyNew: true },
                 { name: 'menu_title', label: 'Menu title' },
-                { name: 'show_in_api', label: 'Show in the content API', kind: 'checkbox', initial: true },
-                { name: 'menu_position', label: 'Menu position', kind: 'number', initial: 0 },
+                {
+                    name: 'show_in_api',
+                    label: 'Show in the content API',
+                    kind: 'checkbox',
+                    initial: true,
+                },
+                {
+                    name: 'menu_position',
+                    label: 'Menu position',
+                    kind: 'number',
+                    initial: 0,
+                },
             ]}
-            toBody={(values) => ({ ...values, menu_position: values.menu_position ?? 0 })}
+            toBody={(values) => ({
+                ...values,
+                menu_position: values.menu_position ?? 0,
+            })}
         />
     );
 }
@@ -123,6 +169,7 @@ export function OptionsPages() {
 export function Sites() {
     const { run } = useAction();
     const [version, setVersion] = useState(0);
+    const templates = useLoad('/site-templates');
 
     const remove = async (site: Json) => {
         const agreed = await confirmAction({
@@ -151,7 +198,10 @@ export function Sites() {
             newLabel="Add site"
             canDelete={() => false}
             columns={[
-                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                {
+                    label: 'Name',
+                    render: (row) => <span className="font-medium">{row.name}</span>,
+                },
                 {
                     label: 'Domains',
                     render: (row) => (
@@ -204,8 +254,18 @@ export function Sites() {
                     label: 'Frontend URL',
                     hint: 'Where the public website lives. Defaults to the first domain.',
                 },
-                { name: 'admin_name', label: 'Administrator name', onlyNew: true, required: true },
-                { name: 'admin_email', label: 'Administrator email', onlyNew: true, required: true },
+                {
+                    name: 'admin_name',
+                    label: 'Administrator name',
+                    onlyNew: true,
+                    required: true,
+                },
+                {
+                    name: 'admin_email',
+                    label: 'Administrator email',
+                    onlyNew: true,
+                    required: true,
+                },
                 {
                     name: 'admin_password',
                     label: 'Administrator password',
@@ -214,11 +274,28 @@ export function Sites() {
                     required: true,
                     hint: 'At least 12 characters.',
                 },
-                { name: 'active', label: 'Active', kind: 'checkbox', initial: true },
+                {
+                    name: 'template',
+                    label: 'Start from a template',
+                    kind: 'select',
+                    onlyNew: true,
+                    options: (templates.data?.data ?? []).map((template: Json) => ({
+                        value: template.slug,
+                        label: template.name,
+                    })),
+                    hint: 'Creates the template’s post types, fields, options, forms, menus and pages. Leave blank for an empty site.',
+                },
+                {
+                    name: 'active',
+                    label: 'Active',
+                    kind: 'checkbox',
+                    initial: true,
+                },
             ]}
             toBody={(values) => ({
                 ...values,
                 slug: values.slug || undefined,
+                template: values.template || undefined,
                 frontend_url: values.frontend_url || null,
                 domains: (Array.isArray(values.domains) ? values.domains : String(values.domains ?? '').split(/[\n,]/))
                     .map((domain: string) => domain.trim())
@@ -228,6 +305,102 @@ export function Sites() {
     );
 }
 
+export function SiteTemplates() {
+    const session = useSession();
+    const { run, busy } = useAction();
+    const { data, error } = useLoad('/site-templates');
+    const [applied, setApplied] = useState<Record<string, Json>>({});
+
+    if (!data) {
+        return <Loading error={error} />;
+    }
+
+    const apply = async (template: Json) => {
+        const agreed = await confirmAction({
+            title: `Apply ${template.name}?`,
+            message:
+                'This adds the template’s post types, field groups, options pages, forms, menus, pages and settings to this site. Anything the site already has with the same name or address is left as it is.',
+            confirmLabel: 'Apply template',
+        });
+
+        if (!agreed) {
+            return;
+        }
+
+        void run(async () => {
+            const response = await api('POST', `/site-templates/${template.slug}/applications`);
+            setApplied((current) => ({
+                ...current,
+                [template.slug]: response.data,
+            }));
+            session.reload();
+        }, 'Template applied.');
+    };
+
+    return (
+        <div className="flex flex-col gap-6">
+            <PageHeader
+                title="Site templates"
+                description="A template is a whole starting point for a site: its structure, fields, globals, forms, menus, SEO and pages with content. Pick one when adding a site, or apply it here."
+            />
+            {data.data.map((template: Json) => (
+                <Card
+                    key={template.slug}
+                    title={template.name}
+                    actions={
+                        <Button onClick={() => apply(template)} disabled={busy}>
+                            Apply to this site
+                        </Button>
+                    }
+                >
+                    <p className="text-sm text-zinc-600">{template.description}</p>
+                    <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                        <Summary
+                            label="Content"
+                            items={template.post_types.map((type: Json) => `${type.count} ${type.name.toLowerCase()}`)}
+                        />
+                        <Summary
+                            label="Structure"
+                            items={[
+                                `${template.field_groups} field groups`,
+                                `${template.taxonomies} ${template.taxonomies === 1 ? 'taxonomy' : 'taxonomies'}`,
+                            ]}
+                        />
+                        <Summary label="Globals" items={template.options_pages} />
+                        <Summary label="Forms and menus" items={[...template.forms, ...template.menus]} />
+                    </dl>
+                    {applied[template.slug] && (
+                        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                            Added {describeApplied(applied[template.slug])}.
+                        </p>
+                    )}
+                </Card>
+            ))}
+        </div>
+    );
+}
+
+function Summary({ label, items }: { label: string; items: string[] }) {
+    return (
+        <div>
+            <dt className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">{label}</dt>
+            <dd className="mt-1 flex flex-col gap-0.5 text-zinc-800">
+                {items.map((item) => (
+                    <span key={item}>{item}</span>
+                ))}
+            </dd>
+        </div>
+    );
+}
+
+function describeApplied(applied: Json): string {
+    const parts = Object.entries(applied as Record<string, number>)
+        .filter(([, count]) => count > 0)
+        .map(([kind, count]) => `${count} ${kind.replace('_', ' ')}`);
+
+    return parts.length > 0 ? parts.join(', ') : 'nothing new, the site already had everything';
+}
+
 export function Redirects() {
     return (
         <Crud
@@ -235,9 +408,18 @@ export function Redirects() {
             path="/seo/redirects"
             searchable
             columns={[
-                { label: 'From', render: (row) => <code className="text-xs">{row.source}</code> },
-                { label: 'To', render: (row) => <code className="text-xs">{row.destination}</code> },
-                { label: 'Type', render: (row) => <Badge>{row.status_code}</Badge> },
+                {
+                    label: 'From',
+                    render: (row) => <code className="text-xs">{row.source}</code>,
+                },
+                {
+                    label: 'To',
+                    render: (row) => <code className="text-xs">{row.destination}</code>,
+                },
+                {
+                    label: 'Type',
+                    render: (row) => <Badge>{row.status_code}</Badge>,
+                },
                 { label: 'Hits', render: (row) => row.hits },
                 {
                     label: 'Status',
@@ -268,13 +450,28 @@ export function Redirects() {
                         { value: '307', label: '307 Temporary redirect' },
                         { value: '308', label: '308 Permanent redirect' },
                         { value: '410', label: '410 Content deleted' },
-                        { value: '451', label: '451 Unavailable for legal reasons' },
+                        {
+                            value: '451',
+                            label: '451 Unavailable for legal reasons',
+                        },
                     ],
                 },
-                { name: 'is_regex', label: 'Source is a regular expression', kind: 'checkbox' },
-                { name: 'active', label: 'Active', kind: 'checkbox', initial: true },
+                {
+                    name: 'is_regex',
+                    label: 'Source is a regular expression',
+                    kind: 'checkbox',
+                },
+                {
+                    name: 'active',
+                    label: 'Active',
+                    kind: 'checkbox',
+                    initial: true,
+                },
             ]}
-            toBody={(values) => ({ ...values, status_code: Number(values.status_code ?? 301) })}
+            toBody={(values) => ({
+                ...values,
+                status_code: Number(values.status_code ?? 301),
+            })}
         />
     );
 }
@@ -282,7 +479,10 @@ export function Redirects() {
 export function Users({ roles }: { roles: Json[] }) {
     const session = useSession();
     const manage = allows(session, 'users.manage');
-    const roleOptions = roles.map((role) => ({ value: role.slug, label: role.name }));
+    const roleOptions = roles.map((role) => ({
+        value: role.slug,
+        label: role.name,
+    }));
 
     return (
         <Crud
@@ -292,7 +492,10 @@ export function Users({ roles }: { roles: Json[] }) {
             canEdit={manage}
             canDelete={(row) => manage && row.id !== session.user.id}
             columns={[
-                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
+                {
+                    label: 'Name',
+                    render: (row) => <span className="font-medium">{row.name}</span>,
+                },
                 { label: 'Email', render: (row) => row.email },
                 {
                     label: 'Role',
@@ -361,8 +564,14 @@ export function Roles() {
             canDelete={(row) => !row.is_system}
             canEdit={(row) => row.slug !== 'administrator'}
             columns={[
-                { label: 'Role', render: (row) => <span className="font-medium">{row.name}</span> },
-                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                {
+                    label: 'Role',
+                    render: (row) => <span className="font-medium">{row.name}</span>,
+                },
+                {
+                    label: 'Slug',
+                    render: (row) => <code className="text-xs">{row.slug}</code>,
+                },
                 {
                     label: 'Capabilities',
                     render: (row) =>
@@ -408,11 +617,26 @@ export function ApiKeys() {
                 )
             }
             columns={[
-                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
-                { label: 'Kind', render: (row) => <Badge>{row.kind === 'key' ? 'API key' : 'Login'}</Badge> },
-                { label: 'Abilities', render: (row) => <code className="text-xs">{row.abilities.join(', ')}</code> },
-                { label: 'Last used', render: (row) => formatDate(row.last_used_at) || 'Never' },
-                { label: 'Expires', render: (row) => formatDate(row.expires_at) || 'Never' },
+                {
+                    label: 'Name',
+                    render: (row) => <span className="font-medium">{row.name}</span>,
+                },
+                {
+                    label: 'Kind',
+                    render: (row) => <Badge>{row.kind === 'key' ? 'API key' : 'Login'}</Badge>,
+                },
+                {
+                    label: 'Abilities',
+                    render: (row) => <code className="text-xs">{row.abilities.join(', ')}</code>,
+                },
+                {
+                    label: 'Last used',
+                    render: (row) => formatDate(row.last_used_at) || 'Never',
+                },
+                {
+                    label: 'Expires',
+                    render: (row) => formatDate(row.expires_at) || 'Never',
+                },
             ]}
             fields={[
                 {
@@ -427,7 +651,10 @@ export function ApiKeys() {
                     kind: 'checks',
                     initial: ['content:read'],
                     options: [
-                        { value: 'content:read', label: 'Read published content' },
+                        {
+                            value: 'content:read',
+                            label: 'Read published content',
+                        },
                         { value: 'content:preview', label: 'Preview drafts' },
                         { value: 'admin', label: 'Use the management API' },
                         { value: 'mcp', label: 'Connect AI tools over MCP' },
@@ -456,9 +683,18 @@ export function Taxonomies() {
             onSaved={session.reload}
             canDelete={(row) => !row.is_system}
             columns={[
-                { label: 'Name', render: (row) => <span className="font-medium">{row.name}</span> },
-                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
-                { label: 'Used by', render: (row) => row.post_types.join(', ') },
+                {
+                    label: 'Name',
+                    render: (row) => <span className="font-medium">{row.name}</span>,
+                },
+                {
+                    label: 'Slug',
+                    render: (row) => <code className="text-xs">{row.slug}</code>,
+                },
+                {
+                    label: 'Used by',
+                    render: (row) => row.post_types.join(', '),
+                },
                 {
                     label: 'Term pages',
                     render: (row) =>
@@ -468,11 +704,18 @@ export function Taxonomies() {
                             <Badge>No pages</Badge>
                         ),
                 },
-                { label: 'API', render: (row) => <code className="text-xs">/api/v1/terms/{row.slug}</code> },
+                {
+                    label: 'API',
+                    render: (row) => <code className="text-xs">/api/v1/terms/{row.slug}</code>,
+                },
             ]}
             fields={[
                 { name: 'name', label: 'Plural name', required: true },
-                { name: 'singular_name', label: 'Singular name', required: true },
+                {
+                    name: 'singular_name',
+                    label: 'Singular name',
+                    required: true,
+                },
                 {
                     name: 'slug',
                     label: 'Slug',
@@ -495,7 +738,10 @@ export function Taxonomies() {
                     name: 'post_types',
                     label: 'Post types',
                     kind: 'checks',
-                    options: session.post_types.map((type) => ({ value: type.slug, label: type.name })),
+                    options: session.post_types.map((type) => ({
+                        value: type.slug,
+                        label: type.name,
+                    })),
                 },
                 {
                     name: 'hierarchical',
@@ -508,9 +754,17 @@ export function Taxonomies() {
                     kind: 'checkbox',
                     initial: true,
                 },
-                { name: 'menu_position', label: 'Menu position', kind: 'number', initial: 10 },
+                {
+                    name: 'menu_position',
+                    label: 'Menu position',
+                    kind: 'number',
+                    initial: 10,
+                },
             ]}
-            toBody={(values) => ({ ...values, menu_position: values.menu_position ?? 0 })}
+            toBody={(values) => ({
+                ...values,
+                menu_position: values.menu_position ?? 0,
+            })}
         />
     );
 }
@@ -556,12 +810,25 @@ export function Terms({ taxonomy }: { taxonomy: Json }) {
                             <span className="font-medium">{row.name}</span>
                         ),
                 },
-                { label: 'Slug', render: (row) => <code className="text-xs">{row.slug}</code> },
+                {
+                    label: 'Slug',
+                    render: (row) => <code className="text-xs">{row.slug}</code>,
+                },
                 ...(taxonomy.hierarchical
-                    ? [{ label: 'Parent', render: (row: Json) => (row.parent_id ? name(row.parent_id) : '') }]
+                    ? [
+                          {
+                              label: 'Parent',
+                              render: (row: Json) => (row.parent_id ? name(row.parent_id) : ''),
+                          },
+                      ]
                     : []),
                 ...(languages.length > 0
-                    ? [{ label: 'Language', render: (row: Json) => row.language ?? languages[0].code }]
+                    ? [
+                          {
+                              label: 'Language',
+                              render: (row: Json) => row.language ?? languages[0].code,
+                          },
+                      ]
                     : []),
                 { label: 'Entries', render: (row) => row.count },
             ]}
@@ -578,7 +845,16 @@ export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null
     const working = useWorkingLanguage();
     const languages = languagesOf(session);
     const [term, setTerm] = useState<Json>(() =>
-        id ? null : { name: '', slug: '', description: '', parent_id: null, fields: {}, language: working || null },
+        id
+            ? null
+            : {
+                  name: '',
+                  slug: '',
+                  description: '',
+                  parent_id: null,
+                  fields: {},
+                  language: working || null,
+              },
     );
     const { run, busy } = useAction();
     const singular = taxonomy.singular_name.toLowerCase();
@@ -586,7 +862,10 @@ export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null
 
     useEffect(() => {
         if (loaded.data) {
-            setTerm({ ...loaded.data.data, fields: loaded.data.data.fields ?? {} });
+            setTerm({
+                ...loaded.data.data,
+                fields: loaded.data.data.fields ?? {},
+            });
         }
     }, [loaded.data]);
 
@@ -613,7 +892,10 @@ export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null
             };
 
             if (id) {
-                setTerm({ ...(await api('PUT', `/terms/${id}`, body)).data, translation_of: undefined });
+                setTerm({
+                    ...(await api('PUT', `/terms/${id}`, body)).data,
+                    translation_of: undefined,
+                });
                 loaded.reload();
             } else {
                 router.visit(`${list}/${(await api('POST', '/terms', body)).data.id}`);
@@ -721,7 +1003,11 @@ export function TermEditor({ taxonomy, id }: { taxonomy: Json; id: number | null
                             >
                                 <Select
                                     value={term.translation_of ? String(term.translation_of) : ''}
-                                    onChange={(value) => set({ translation_of: value || undefined })}
+                                    onChange={(value) =>
+                                        set({
+                                            translation_of: value || undefined,
+                                        })
+                                    }
                                 >
                                     <option value="">None</option>
                                     {others.map((other: Json) => (
