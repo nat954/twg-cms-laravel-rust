@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { api, type Json } from '../api';
 import { allows, languagesOf, useSession, useWorkingLanguage } from '../session';
-import { Badge, Button, Card, formatDate, Loading, useAction, useLoad } from '../ui';
+import { Badge, Button, Card, confirmAction, formatDate, Loading, useAction, useLoad } from '../ui';
 import { Crud } from './crud';
 
 export function PostTypes() {
@@ -108,12 +108,17 @@ export function Sites() {
     const { run } = useAction();
     const [version, setVersion] = useState(0);
 
-    const remove = (site: Json) => {
-        const typed = window.prompt(
-            `This deletes ${site.name} with all of its content, users and settings. Type ${site.slug} to confirm.`,
-        );
+    const remove = async (site: Json) => {
+        const agreed = await confirmAction({
+            title: `Delete ${site.name}?`,
+            message:
+                'This deletes the site with all of its content, users, settings and uploaded files. It cannot be undone.',
+            typed: site.slug,
+            confirmLabel: 'Delete site',
+            danger: true,
+        });
 
-        if (typed === site.slug) {
+        if (agreed) {
             void run(() => api('DELETE', `/sites/${site.slug}?confirm=${site.slug}`), 'Site deleted.').then(() =>
                 setVersion((current) => current + 1),
             );
@@ -155,7 +160,7 @@ export function Sites() {
                 },
                 {
                     label: '',
-                    className: 'text-right',
+                    className: 'w-px text-right',
                     render: (row) => (
                         <Button variant="ghost" onClick={() => remove(row)}>
                             Delete

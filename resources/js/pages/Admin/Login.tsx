@@ -4,10 +4,13 @@ export default function Login() {
     const { name } = usePage<{ name: string }>().props;
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-zinc-100 p-6">
+        <div className="flex min-h-screen items-center justify-center bg-zinc-950 bg-[radial-gradient(ellipse_at_top,var(--color-emerald-900),transparent_60%)] p-6">
             <Head title="Sign in" />
-            <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-8 shadow-sm">
-                <h1 className="text-lg font-semibold text-zinc-900">{name}</h1>
+            <div className="animate-pop-in w-full max-w-sm rounded-2xl bg-white p-8 shadow-2xl ring-1 ring-zinc-950/5">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-600 text-base font-bold text-white shadow-sm">
+                    {name.charAt(0).toUpperCase()}
+                </span>
+                <h1 className="mt-5 text-xl font-semibold tracking-tight text-zinc-900">{name}</h1>
                 <p className="mt-1 text-sm text-zinc-500">Sign in to manage your site.</p>
 
                 <Form
@@ -26,7 +29,7 @@ export default function Login() {
                                     autoComplete="username"
                                     autoFocus
                                     required
-                                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                                    className="rounded-lg border border-zinc-300 px-3 py-2 text-sm font-normal shadow-xs transition outline-none hover:border-zinc-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-600/15"
                                 />
                                 {errors.email && (
                                     <span className="text-xs font-normal text-red-700">{errors.email}</span>
@@ -39,7 +42,7 @@ export default function Login() {
                                     name="password"
                                     autoComplete="current-password"
                                     required
-                                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm font-normal outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
+                                    className="rounded-lg border border-zinc-300 px-3 py-2 text-sm font-normal shadow-xs transition outline-none hover:border-zinc-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-600/15"
                                 />
                                 {errors.password && (
                                     <span className="text-xs font-normal text-red-700">{errors.password}</span>
@@ -57,7 +60,7 @@ export default function Login() {
                             <button
                                 type="submit"
                                 disabled={processing}
-                                className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                                className="mt-1 cursor-pointer rounded-lg bg-emerald-700 px-3 py-2.5 text-sm font-medium text-white shadow-xs transition outline-none hover:bg-emerald-800 focus-visible:ring-3 focus-visible:ring-emerald-600/30 disabled:opacity-50"
                             >
                                 {processing ? 'Signing in…' : 'Sign in'}
                             </button>

@@ -19,6 +19,7 @@ import {
     Textarea,
     useAction,
     useLoad,
+    confirmAction,
 } from '../ui';
 import { StatusBadge } from './entries';
 
@@ -222,8 +223,15 @@ export function MediaLibrary() {
                     <div className="flex justify-between">
                         <Button
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm('Delete this file for good?')) {
+                            onClick={async () => {
+                                const agreed = await confirmAction({
+                                    title: 'Delete this file for good?',
+                                    message: 'Anything that uses it will lose its image or download.',
+                                    confirmLabel: 'Delete file',
+                                    danger: true,
+                                });
+
+                                if (agreed) {
                                     void run(() => api('DELETE', `/media/${editing.id}`), 'Deleted.').then(() => {
                                         setEditing(null);
                                         reload();
@@ -309,9 +317,13 @@ export function Menus() {
                             <Button
                                 variant="ghost"
                                 className="text-red-700"
-                                onClick={() =>
-                                    window.confirm('Delete this menu?') &&
-                                    void run(() => api('DELETE', `/menus/${row.slug}`), 'Deleted.').then(reload)
+                                onClick={async () =>
+                                    (await confirmAction({
+                                        title: `Delete ${row.name}?`,
+                                        message: 'The menu and its items are removed for good.',
+                                        confirmLabel: 'Delete menu',
+                                        danger: true,
+                                    })) && void run(() => api('DELETE', `/menus/${row.slug}`), 'Deleted.').then(reload)
                                 }
                             >
                                 Delete

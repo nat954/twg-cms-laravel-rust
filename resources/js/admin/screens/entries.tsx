@@ -20,6 +20,7 @@ import {
     Textarea,
     useAction,
     useLoad,
+    confirmAction,
 } from '../ui';
 
 const statuses = ['draft', 'pending', 'scheduled', 'published', 'private', 'trash'];
@@ -252,8 +253,17 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
             router.visit(`/admin/entries/${type.slug}/${created.data.id}`);
         }, 'Translation started as a draft.');
 
-    const remove = (force: boolean) => {
-        if (!force || window.confirm('Delete this entry for good?')) {
+    const remove = async (force: boolean) => {
+        const agreed =
+            !force ||
+            (await confirmAction({
+                title: 'Delete this entry for good?',
+                message: 'Its content, custom fields and revisions are removed. This cannot be undone.',
+                confirmLabel: 'Delete',
+                danger: true,
+            }));
+
+        if (agreed) {
             void run(
                 () => api('DELETE', `/entries/${id}${force ? '?force=true' : ''}`),
                 force ? 'Deleted.' : 'Moved to the trash.',
@@ -645,8 +655,14 @@ function Revisions({ entryId, onRestored }: { entryId: number; onRestored: (entr
         return null;
     }
 
-    const restore = (revision: Json) => {
-        if (window.confirm(`Restore the version from ${formatDate(revision.created_at)}?`)) {
+    const restore = async (revision: Json) => {
+        const agreed = await confirmAction({
+            title: 'Restore this version?',
+            message: `The entry goes back to how it was on ${formatDate(revision.created_at)}. The current version stays in the list.`,
+            confirmLabel: 'Restore',
+        });
+
+        if (agreed) {
             void run(async () => {
                 onRestored((await api('POST', `/revisions/${revision.id}/restoration`)).data);
                 reload();

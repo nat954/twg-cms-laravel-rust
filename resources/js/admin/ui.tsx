@@ -20,7 +20,7 @@ import {
 import { api, errorMessage, type Json } from './api';
 
 const control =
-    'w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-xs outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 disabled:bg-zinc-100';
+    'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 hover:border-zinc-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-600/15 disabled:bg-zinc-100 disabled:text-zinc-500';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
     return <input {...props} className={`${control} ${props.className ?? ''}`} />;
@@ -186,7 +186,7 @@ export function Select({
                 </svg>
             </button>
             {open && (
-                <div className="absolute z-30 mt-1 w-full min-w-48 overflow-hidden rounded-md border border-zinc-200 bg-white shadow-lg">
+                <div className="animate-rise-in absolute z-30 mt-1.5 w-full min-w-48 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-zinc-950/10">
                     <div className="border-b border-zinc-100 p-1.5">
                         <input
                             autoFocus
@@ -252,10 +252,10 @@ export function Checkbox({
     onChange: (checked: boolean) => void;
 }) {
     return (
-        <label className="flex items-center gap-2 text-sm text-zinc-800">
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-800">
             <input
                 type="checkbox"
-                className="size-4 rounded border-zinc-300 accent-emerald-700"
+                className="size-4 cursor-pointer rounded border-zinc-300 accent-emerald-700"
                 checked={checked}
                 onChange={(event) => onChange(event.target.checked)}
             />
@@ -267,14 +267,14 @@ export function Checkbox({
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 const variants: Record<Variant, string> = {
-    primary: 'bg-emerald-700 text-white hover:bg-emerald-800',
-    secondary: 'border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50',
-    danger: 'border border-red-200 bg-white text-red-700 hover:bg-red-50',
-    ghost: 'text-zinc-600 hover:bg-zinc-100',
+    primary: 'bg-emerald-700 text-white shadow-xs hover:bg-emerald-800 active:bg-emerald-900',
+    secondary: 'border border-zinc-300 bg-white text-zinc-800 shadow-xs hover:bg-zinc-50 active:bg-zinc-100',
+    danger: 'border border-red-200 bg-white text-red-700 shadow-xs hover:bg-red-50 active:bg-red-100',
+    ghost: 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 active:bg-zinc-200',
 };
 
 const buttonBase =
-    'inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50';
+    'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition outline-none focus-visible:ring-3 focus-visible:ring-emerald-600/30 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function Button({
     variant = 'secondary',
@@ -336,14 +336,14 @@ export function Card({
     className?: string;
 }) {
     return (
-        <section className={`rounded-lg border border-zinc-200 bg-white ${className ?? ''}`}>
+        <section className={`rounded-xl border border-zinc-200 bg-white shadow-xs ${className ?? ''}`}>
             {(title || actions) && (
-                <header className="flex items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3">
+                <header className="flex items-center justify-between gap-3 border-b border-zinc-100 px-5 py-3.5">
                     <h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
                     <div className="flex items-center gap-2">{actions}</div>
                 </header>
             )}
-            <div className="flex flex-col gap-4 p-4">{children}</div>
+            <div className="flex flex-col gap-4 p-5">{children}</div>
         </section>
     );
 }
@@ -360,7 +360,7 @@ export function PageHeader({
     return (
         <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h1 className="text-xl font-semibold text-zinc-900">{title}</h1>
+                <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">{title}</h1>
                 {description && <p className="mt-1 text-sm text-zinc-500">{description}</p>}
             </div>
             <div className="flex items-center gap-2">{actions}</div>
@@ -398,16 +398,32 @@ export function Table({
 }) {
     if (rows.length === 0) {
         return (
-            <p className="rounded-lg border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500">
-                {empty}
-            </p>
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-300 bg-white px-6 py-12 text-center">
+                <span className="flex size-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-400">
+                    <svg
+                        viewBox="0 0 24 24"
+                        className="size-5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        aria-hidden="true"
+                    >
+                        <path
+                            d="M4 13 7 5h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        />
+                    </svg>
+                </span>
+                <p className="text-sm text-zinc-500">{empty}</p>
+            </div>
         );
     }
 
     return (
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-xs">
             <table className="w-full text-left text-sm">
-                <thead className="border-b border-zinc-200 bg-zinc-50 text-xs tracking-wide text-zinc-500 uppercase">
+                <thead className="border-b border-zinc-200 bg-zinc-50/70 text-xs tracking-wide text-zinc-500 uppercase">
                     <tr>
                         {columns.map((column) => (
                             <th key={column.label} className={`px-4 py-2.5 font-medium ${column.className ?? ''}`}>
@@ -418,9 +434,9 @@ export function Table({
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                     {rows.map((row, index) => (
-                        <tr key={row.id ?? row.slug ?? index} className="hover:bg-zinc-50">
+                        <tr key={row.id ?? row.slug ?? index} className="transition-colors hover:bg-zinc-50">
                             {columns.map((column) => (
-                                <td key={column.label} className={`px-4 py-2.5 align-middle ${column.className ?? ''}`}>
+                                <td key={column.label} className={`px-4 py-3 align-middle ${column.className ?? ''}`}>
                                     {column.render(row)}
                                 </td>
                             ))}
@@ -465,11 +481,13 @@ export function Modal({
     onClose,
     children,
     wide,
+    narrow,
 }: {
     title: ReactNode;
     onClose: () => void;
     children: ReactNode;
     wide?: boolean;
+    narrow?: boolean;
 }) {
     useEffect(() => {
         const close = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -479,21 +497,170 @@ export function Modal({
     }, [onClose]);
 
     return (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-zinc-900/40 p-4 sm:p-10">
+        <div
+            className="animate-fade-in fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-zinc-950/50 p-4 backdrop-blur-xs sm:p-10"
+            onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+        >
             <div
                 role="dialog"
                 aria-modal="true"
-                className={`w-full rounded-lg bg-white shadow-xl ${wide ? 'max-w-4xl' : 'max-w-xl'}`}
+                className={`animate-pop-in w-full rounded-2xl bg-white shadow-2xl ring-1 ring-zinc-950/5 ${wide ? 'max-w-4xl' : narrow ? 'mt-[12vh] max-w-md' : 'max-w-xl'}`}
             >
-                <header className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
-                    <h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
-                    <Button variant="ghost" onClick={onClose} aria-label="Close">
-                        ✕
+                <header className="flex items-center justify-between gap-3 border-b border-zinc-100 py-3 pr-3 pl-5">
+                    <h2 className="text-base font-semibold text-zinc-900">{title}</h2>
+                    <Button variant="ghost" className="px-2" onClick={onClose} aria-label="Close">
+                        <CloseIcon />
                     </Button>
                 </header>
-                <div className="flex flex-col gap-4 p-4">{children}</div>
+                <div className="flex flex-col gap-4 p-5">{children}</div>
             </div>
         </div>
+    );
+}
+
+function CloseIcon() {
+    return (
+        <svg
+            viewBox="0 0 20 20"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+        >
+            <path d="m5 5 10 10M15 5 5 15" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+interface DialogOptions {
+    title: string;
+    message?: ReactNode;
+    confirmLabel?: string;
+    /** Colours the confirm button red, for actions that cannot be undone. */
+    danger?: boolean;
+    /** Text the person must type before they can confirm. */
+    typed?: string;
+    /** Shows a text box and resolves with what was typed. */
+    input?: { label: string; placeholder?: string; initial?: string };
+}
+
+interface OpenDialog extends DialogOptions {
+    resolve: (answer: string | null) => void;
+}
+
+let openDialog: ((dialog: OpenDialog) => void) | null = null;
+
+function show(options: DialogOptions): Promise<string | null> {
+    return new Promise((resolve) => {
+        if (openDialog) {
+            openDialog({ ...options, resolve });
+        } else {
+            resolve(null);
+        }
+    });
+}
+
+/** Asks the person to confirm an action. Resolves `true` when they do. */
+export async function confirmAction(options: Omit<DialogOptions, 'input'>): Promise<boolean> {
+    return (await show(options)) !== null;
+}
+
+/** Asks the person for a line of text. Resolves `null` when they cancel or leave it empty. */
+export async function askFor(
+    options: Omit<DialogOptions, 'typed' | 'danger'> & { label: string; placeholder?: string },
+) {
+    const { label, placeholder, ...rest } = options;
+
+    return (await show({ ...rest, input: { label, placeholder } })) || null;
+}
+
+/** Draws the dialogs that `confirmAction` and `askFor` open. Mounted once, by `ToastProvider`. */
+function DialogHost() {
+    const [dialog, setDialog] = useState<OpenDialog | null>(null);
+    const [text, setText] = useState('');
+
+    useEffect(() => {
+        openDialog = (next) => {
+            setText(next.input?.initial ?? '');
+            setDialog(next);
+        };
+
+        return () => {
+            openDialog = null;
+        };
+    }, []);
+
+    const close = useCallback(
+        (answer: string | null) => {
+            dialog?.resolve(answer);
+            setDialog(null);
+        },
+        [dialog],
+    );
+    const cancel = useCallback(() => close(null), [close]);
+
+    if (!dialog) {
+        return null;
+    }
+
+    const needsText = Boolean(dialog.typed ?? dialog.input);
+    const ready = dialog.typed ? text === dialog.typed : dialog.input ? text.trim() !== '' : true;
+
+    return (
+        <Modal title={dialog.title} onClose={cancel} narrow>
+            <form
+                className="flex flex-col gap-4"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    if (ready) {
+                        close(needsText ? text.trim() : '');
+                    }
+                }}
+            >
+                {dialog.message && <div className="text-sm leading-relaxed text-zinc-600">{dialog.message}</div>}
+                {dialog.typed && (
+                    <Labeled
+                        label={
+                            <>
+                                Type{' '}
+                                <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[13px]">{dialog.typed}</code> to
+                                confirm
+                            </>
+                        }
+                    >
+                        <Input
+                            autoFocus
+                            autoComplete="off"
+                            value={text}
+                            onChange={(event) => setText(event.target.value)}
+                        />
+                    </Labeled>
+                )}
+                {dialog.input && (
+                    <Labeled label={dialog.input.label}>
+                        <Input
+                            autoFocus
+                            placeholder={dialog.input.placeholder}
+                            value={text}
+                            onChange={(event) => setText(event.target.value)}
+                        />
+                    </Labeled>
+                )}
+                <div className="flex justify-end gap-2">
+                    <Button onClick={cancel}>Cancel</Button>
+                    <Button
+                        type="submit"
+                        autoFocus={!needsText}
+                        disabled={!ready}
+                        variant="primary"
+                        className={dialog.danger ? 'bg-red-600 hover:bg-red-700 active:bg-red-800' : ''}
+                    >
+                        {dialog.confirmLabel ?? 'Confirm'}
+                    </Button>
+                </div>
+            </form>
+        </Modal>
     );
 }
 
@@ -520,13 +687,43 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return (
         <ToastContext.Provider value={push}>
             {children}
-            <div className="fixed right-4 bottom-4 z-50 flex max-w-sm flex-col gap-2" aria-live="polite">
+            <DialogHost />
+            <div
+                className="fixed right-4 bottom-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
+                aria-live="polite"
+            >
                 {toasts.map((toast) => (
                     <div
                         key={toast.id}
-                        className={`rounded-md px-4 py-3 text-sm whitespace-pre-line text-white shadow-lg ${toast.failed ? 'bg-red-700' : 'bg-zinc-900'}`}
+                        className="animate-slide-in flex items-start gap-3 rounded-xl bg-white p-3.5 text-sm text-zinc-800 shadow-lg ring-1 ring-zinc-950/10"
                     >
-                        {toast.text}
+                        <span
+                            className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-white ${toast.failed ? 'bg-red-600' : 'bg-emerald-600'}`}
+                        >
+                            <svg
+                                viewBox="0 0 20 20"
+                                className="size-3"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.6"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d={toast.failed ? 'M10 5v6M10 14.5v.5' : 'm5 10.5 3.5 3.5L15 7'}
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                />
+                            </svg>
+                        </span>
+                        <p className="min-w-0 flex-1 whitespace-pre-line">{toast.text}</p>
+                        <button
+                            type="button"
+                            aria-label="Dismiss"
+                            className="rounded p-0.5 text-zinc-400 hover:text-zinc-700"
+                            onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}
+                        >
+                            <CloseIcon />
+                        </button>
                     </div>
                 ))}
             </div>
@@ -598,8 +795,26 @@ export function useLoad(path: string | null) {
 }
 
 export function Loading({ error }: { error?: string | null }) {
+    if (error) {
+        return (
+            <div className="mx-auto mt-10 max-w-md rounded-xl border border-red-200 bg-red-50 p-5 text-center text-sm text-red-800">
+                {error}
+            </div>
+        );
+    }
+
     return (
-        <p className={`p-8 text-center text-sm ${error ? 'text-red-700' : 'text-zinc-500'}`}>{error ?? 'Loading…'}</p>
+        <div className="flex flex-col gap-4" role="status" aria-label="Loading">
+            <div className="skeleton h-8 w-48 rounded-lg" />
+            <div className="skeleton h-10 w-full max-w-xs rounded-lg" />
+            <div className="rounded-xl border border-zinc-200 bg-white p-5">
+                <div className="flex flex-col gap-3">
+                    {[100, 92, 96, 80].map((width, index) => (
+                        <div key={index} className="skeleton h-4 rounded" style={{ width: `${width}%` }} />
+                    ))}
+                </div>
+            </div>
+        </div>
     );
 }
 

@@ -19,6 +19,7 @@ import {
     Textarea,
     useAction,
     useLoad,
+    confirmAction,
 } from '../ui';
 
 const fieldTypes: [string, string[]][] = [
@@ -133,10 +134,13 @@ export function FieldGroups() {
                             <Button
                                 variant="ghost"
                                 className="text-red-700"
-                                onClick={() =>
-                                    window.confirm(
-                                        'Delete this field group? Stored values are kept but no longer shown.',
-                                    ) &&
+                                onClick={async () =>
+                                    (await confirmAction({
+                                        title: `Delete ${row.title}?`,
+                                        message: 'Stored values are kept but no longer shown.',
+                                        confirmLabel: 'Delete field group',
+                                        danger: true,
+                                    })) &&
                                     void run(() => api('DELETE', `/field-groups/${row.id}`), 'Deleted.').then(reload)
                                 }
                             >

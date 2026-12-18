@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, query, type Json } from './api';
-import { Button, Checkbox, Input, Labeled, Modal, Select, Textarea, useAction } from './ui';
+import { askFor, Button, Checkbox, Input, Labeled, Modal, Select, Textarea, useAction } from './ui';
 
 export interface FieldDefinition {
     key: string;
@@ -609,10 +609,22 @@ export function RichText({
                     <Button
                         variant="ghost"
                         className="px-2 py-1"
-                        onClick={() => {
-                            const url = window.prompt('Link URL');
+                        onClick={async () => {
+                            // The dialog takes the focus, so the selected text is kept and put back.
+                            const selection = window.getSelection();
+                            const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+                            const url = await askFor({
+                                title: 'Add a link',
+                                label: 'Link URL',
+                                placeholder: 'https://',
+                                confirmLabel: 'Add link',
+                            });
 
                             if (url) {
+                                if (range) {
+                                    selection?.removeAllRanges();
+                                    selection?.addRange(range);
+                                }
                                 command('createLink', url);
                             }
                         }}

@@ -3,6 +3,7 @@ import { api, query, type Json } from '../api';
 import { FieldSet } from '../fields';
 import {
     Button,
+    confirmAction,
     Checkbox,
     Input,
     Labeled,
@@ -76,8 +77,15 @@ export function Crud({ idKey = 'id', canEdit = true, ...props }: CrudProps) {
                         <Button
                             variant="ghost"
                             className="text-red-700"
-                            onClick={() => {
-                                if (window.confirm('Delete this for good?')) {
+                            onClick={async () => {
+                                const agreed = await confirmAction({
+                                    title: 'Delete this for good?',
+                                    message: 'This cannot be undone.',
+                                    confirmLabel: 'Delete',
+                                    danger: true,
+                                });
+
+                                if (agreed) {
                                     void run(() => api('DELETE', `${props.path}/${row[idKey]}`), 'Deleted.').then(
                                         reload,
                                     );
