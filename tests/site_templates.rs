@@ -175,7 +175,7 @@ async fn a_new_site_can_start_from_a_template(app: Application) -> laravel::Resu
         .assert_ok()
         .assert_json_count_at("data", 2);
 
-    app.delete(&format!("/api/v1/admin/sites/{slug}?confirm={slug}"))
+    app.delete(format!("/api/v1/admin/sites/{slug}?confirm={slug}"))
         .token(&token)
         .await
         .assert_no_content();
