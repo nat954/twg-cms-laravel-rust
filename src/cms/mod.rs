@@ -1,5 +1,6 @@
 pub mod access;
 pub mod cache;
+pub mod captcha;
 pub mod content;
 pub mod fields;
 pub mod images;
@@ -9,6 +10,7 @@ pub mod live;
 pub mod location;
 pub mod revisions;
 pub mod schedule;
+pub mod security;
 pub mod seo;
 pub mod settings;
 pub mod sites;

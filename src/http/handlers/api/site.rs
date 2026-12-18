@@ -4,9 +4,10 @@ use serde_json::json;
 use super::menus::{Lang, in_language};
 use crate::cms::cache;
 use crate::cms::content::Presenter;
+use crate::cms::security::Security;
 use crate::cms::seo::SeoSettings;
 use crate::cms::settings::frontend_url;
-use crate::models::{Entry, Menu, Setting};
+use crate::models::{Entry, Menu, Setting, Surface};
 
 /// What a frontend needs to boot: site identity, post types, and the menus
 /// assigned to each location.
@@ -19,6 +20,7 @@ pub async fn show(Query(lang): Query<Lang>, request: Request) -> laravel::Result
             .unwrap_or(languages.default_code())
             .to_owned();
         let seo: SeoSettings = Setting::read(SeoSettings::KEY).await?;
+        let security = Security::read().await?;
 
         let placed = Menu::query()
             .filter(Menu::location.is_not_null())
@@ -83,6 +85,7 @@ pub async fn show(Query(lang): Query<Lang>, request: Request) -> laravel::Result
                 "url": frontend_url(),
                 "front_page": front_page,
                 "registration_enabled": presenter.general.registration_enabled,
+                "captcha": security.captcha.widget(Surface::Frontend),
                 "taxonomies": taxonomies.iter().map(|taxonomy| json!({
                     "slug": taxonomy.slug,
                     "name": taxonomy.name,

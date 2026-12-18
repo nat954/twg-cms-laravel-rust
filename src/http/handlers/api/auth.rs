@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use crate::cms::access::{self, AccessCache};
 use crate::cms::content::Presenter;
 use crate::cms::settings::General;
-use crate::models::{ApiToken, TokenKind, User};
+use crate::cms::{captcha, security};
+use crate::models::{ApiToken, Surface, TokenKind, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -24,16 +25,29 @@ pub struct Login {
     password: Password,
     #[validate(max_length(255))]
     device_name: Option<String>,
+    captcha_token: Option<String>,
 }
 
 pub async fn login(login: ValidRequest<Login>) -> laravel::Result<Json<Value>> {
-    let key = format!("api-login:{}|{}", login.email, login.request().ip());
+    let ip = login.request().ip();
+    let key = format!("api-login:{}|{ip}", login.email);
 
-    rate_limit::attempt(&key, Limit::per_minute(5)).await??;
+    security::ensure_unlocked(ip, &login.email).await?;
+    rate_limit::attempt(&key, Limit::per_minute(20)).await??;
+    captcha::verify(
+        Surface::Frontend,
+        captcha::token(login.request(), login.captcha_token.as_deref()),
+        ip,
+    )
+    .await?;
 
     let user = User::first_where(User::email.eq(&login.email)).await?;
 
     let Some(user) = verified(user, &login.password).await else {
+        if let Some(lockout) = security::record_failure(ip, &login.email, Surface::Frontend).await? {
+            invalid!(email => security::locked_message(&lockout));
+        }
+
         invalid!(email => "These credentials do not match our records.");
     };
 
@@ -42,6 +56,7 @@ pub async fn login(login: ValidRequest<Login>) -> laravel::Result<Json<Value>> {
     }
 
     rate_limit::clear(&key).await?;
+    security::clear_failures(ip, &login.email).await?;
 
     respond_with_token(user, login.device_name.as_deref()).await
 }
@@ -70,12 +85,20 @@ pub struct Registration {
     password: Password,
     #[validate(max_length(255))]
     device_name: Option<String>,
+    captcha_token: Option<String>,
 }
 
-pub async fn register(Valid(form): Valid<Registration>) -> laravel::Result<Json<Value>> {
+pub async fn register(form: ValidRequest<Registration>) -> laravel::Result<Json<Value>> {
     let general = General::read().await?;
 
     laravel::abort_unless(general.registration_enabled, 403)?;
+
+    captcha::verify(
+        Surface::Frontend,
+        captcha::token(form.request(), form.captcha_token.as_deref()),
+        form.request().ip(),
+    )
+    .await?;
 
     let user = create!(User {
         name: &form.name,

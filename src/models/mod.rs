@@ -1,6 +1,7 @@
 mod api_token;
 mod entry;
 mod field_group;
+mod lockout;
 mod media;
 mod menu;
 mod options_page;
@@ -16,6 +17,7 @@ mod user;
 pub use api_token::{ApiToken, TokenKind};
 pub use entry::{Entry, EntryStatus};
 pub use field_group::FieldGroup;
+pub use lockout::{Lockout, LoginFailure, Surface};
 pub use media::{Media, MediaSize};
 pub use menu::{Menu, MenuItem};
 pub use options_page::OptionsPage;

@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session,
-    settings, site_visits, sites, taxonomies, terms, tokens, users,
+    entries, field_groups, lockouts, login_failures, media, menus, options_pages, post_types, restorations, revisions,
+    roles, security, seo, session, settings, site_visits, sites, taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -139,6 +139,15 @@ pub fn routes(route: &mut Router) {
             route.post("/sites", sites::store);
             route.put("/sites/{site}", sites::update);
             route.delete("/sites/{site}", sites::destroy);
+        });
+
+        route.middleware(can("security.manage")).group(|route| {
+            route.get("/security", security::show);
+            route.put("/security", security::update);
+            route.get("/security/lockouts", lockouts::index);
+            route.post("/security/lockouts", lockouts::store);
+            route.delete("/security/lockouts/{lockout}", lockouts::destroy);
+            route.get("/security/login-failures", login_failures::index);
         });
 
         route.middleware(can("settings.manage")).group(|route| {

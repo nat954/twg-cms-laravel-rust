@@ -6,7 +6,7 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 
 | Area | What you get |
 | --- | --- |
-| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 23 capabilities, suspension. |
+| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 24 capabilities, suspension. |
 | Pages and post types | `page` and `post` built in. Add custom post types from the admin, hierarchical or flat, each with its own URL base and API endpoint. Drafts, pending review, private, trash. |
 | Taxonomies | Categories and tags built in. Add custom taxonomies and attach them to any post types. Terms can nest and carry custom fields, edited on their own page. Each taxonomy chooses whether its terms have public pages and sets their permalink, such as `/topics/{parents}/{term}` or `/{term}`. |
 | Revisions | Every save that changes an entry's content is kept (the newest 30 per entry) and can be restored from the editor. |
@@ -16,6 +16,7 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 | Custom fields | Field groups with location rules (and/or), 35 field types including repeater, flexible content, group, clone, gallery, relationship, and link. Options pages. Fields on users, menus, and menu items. Imports and exports ACF JSON. |
 | SEO | Title and description templates, per-entry overrides, robots directives, canonical URLs, Open Graph and Twitter cards, JSON-LD schema graph, breadcrumbs, `sitemap.xml`, `robots.txt`, redirects (plain and regex, with hit counts), and a content analysis score with advice. |
 | API | Bearer tokens for frontend logins and API keys with scoped abilities. Token hashes only are stored. Login is rate limited. |
+| Security | Wordfence-style login lockout: after a set number of wrong passwords within a window, the IP address, the account, or both are locked out for a set time (or until unblocked). An allowlist of addresses and networks, a lockout log with unblocking, manual blocks, and a log of failed sign-ins. Captchas (reCAPTCHA v2 and v3, Cloudflare Turnstile, hCaptcha) on the admin sign-in and verified on the server for frontend sign-ins, sign-ups, and form submissions. |
 | Speed | Responses are serialized once and held in memory, so a cached read does no database work (about 2 ms locally). ETags give `304`s, responses are compressed with Brotli or gzip, and every content write clears the cache and notifies frontends. |
 | Admin | A browser admin at `/admin` for all of the above. |
 
@@ -102,9 +103,19 @@ Translations are off by default. Turn them on under Settings, Languages, and lis
 | `GET /auth/me` | The token's user. |
 | `POST /auth/logout` | Revokes the token. |
 
+Wrong passwords here count towards the lockout under Security in the admin, like the admin's own sign-in.
+
+### Captchas on frontend forms
+
+When a captcha is set up under Security and "Require it on frontend sign-ins, sign-ups, and form submissions" is on, `GET /api/v1/site` returns `captcha: { provider, site_key }` (`provider` is `recaptcha_v2`, `recaptcha_v3`, `turnstile`, `hcaptcha`, or `none`). Render that provider's widget with the site key, and send its token as `captcha_token` in the body, or as an `X-Captcha-Token` header. A missing or failing token returns `422` with an error on `captcha_token`. The secret key never leaves the server.
+
+For local testing, the providers publish always-pass keys: reCAPTCHA v2 site key `6LeIxAcTAAAAAJcZVRqyHh4yQ7cScE2tFhRMEvOrw` with secret `6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe`, and Turnstile site key `1x00000000000000000000AA` with secret `1x0000000000000000000000000000000AA`.
+
+If a wrong key or a lockout keeps every administrator out, run `cargo run -- security:unlock` (add `--disable-captcha` to turn the captcha off, or `--ip` / `--login` to release just one).
+
 ### Managing content over the API
 
-The admin's own API is also available at `/api/v1/admin` for tokens with the `admin` ability (logins have it). It mirrors the admin screens: `entries` (with `revisions`), `terms`, `taxonomies`, `media`, `menus`, `post-types`, `field-groups`, `options-pages`, `seo/settings`, `seo/redirects`, `users`, `roles`, `tokens`, `settings`. Run `cargo run -- route:list` for the full list.
+The admin's own API is also available at `/api/v1/admin` for tokens with the `admin` ability (logins have it). It mirrors the admin screens: `entries` (with `revisions`), `terms`, `taxonomies`, `media`, `menus`, `post-types`, `field-groups`, `options-pages`, `seo/settings`, `seo/redirects`, `users`, `roles`, `tokens`, `settings`, `security` (with `security/lockouts` and `security/login-failures`). Run `cargo run -- route:list` for the full list.
 
 ### Keeping a frontend fresh
 

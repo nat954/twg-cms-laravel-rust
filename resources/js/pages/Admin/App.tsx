@@ -11,6 +11,7 @@ import {
     SeoSettings,
 } from '../../admin/screens/content';
 import { Entries, EntryEditor } from '../../admin/screens/entries';
+import { Security } from '../../admin/screens/security';
 import { FieldGroupEditor, FieldGroups } from '../../admin/screens/field_groups';
 import {
     ApiKeys,
@@ -89,6 +90,7 @@ const icons = {
     shield: 'M10 3 4.5 5v4.5c0 3.5 2.3 6 5.5 7.5 3.2-1.5 5.5-4 5.5-7.5V5zM7.5 10l2 2 3-3.5',
     key: 'M12.5 11.5a4 4 0 1 0-3.8-2.8L3.5 14v2.5H6V15h1.5v-1.5H9l1.2-1.2c.7.2 1.5.3 2.3.2zM13.5 7h.01',
     cog: 'M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M5 15l1.4-1.4M13.6 6.4 15 5',
+    lock: 'M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 5 0V9M10 12v2',
     globe: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2 2 3 4.5 3 7s-1 5-3 7c-2-2-3-4.5-3-7s1-5 3-7z',
 } as const;
 
@@ -227,6 +229,7 @@ function Shell({ session }: { session: Session }) {
                 { label: 'Users', href: '/admin/users', icon: 'users', needs: 'users.view' },
                 { label: 'Roles', href: '/admin/roles', icon: 'shield', needs: 'roles.manage' },
                 { label: 'API keys', href: '/admin/api-keys', icon: 'key' },
+                { label: 'Security', href: '/admin/security', icon: 'lock', needs: 'security.manage' },
                 { label: 'Settings', href: '/admin/settings', icon: 'cog', needs: 'settings.manage' },
                 ...(session.site?.manages_sites
                     ? [{ label: 'Sites', href: '/admin/sites', icon: 'globe' as const, needs: 'sites.manage' }]
@@ -423,6 +426,8 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
             return <Roles />;
         case 'api-keys':
             return <ApiKeys />;
+        case 'security':
+            return <Security />;
         case 'settings':
             return <WithRoles render={(roles) => <GeneralSettings roles={roles} />} />;
         default:

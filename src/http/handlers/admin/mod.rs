@@ -3,6 +3,8 @@
 
 pub mod entries;
 pub mod field_groups;
+pub mod lockouts;
+pub mod login_failures;
 pub mod media;
 pub mod menus;
 pub mod options_pages;
@@ -10,6 +12,7 @@ pub mod post_types;
 pub mod restorations;
 pub mod revisions;
 pub mod roles;
+pub mod security;
 pub mod seo;
 pub mod session;
 pub mod settings;
