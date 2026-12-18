@@ -395,7 +395,7 @@ export function ApiKeys() {
     return (
         <Crud
             title="API keys"
-            description="Keys for your frontend and build pipeline. Send one as an Authorization: Bearer header."
+            description="Keys for your frontend, your build pipeline, and AI tools you connect over MCP. Send one as an Authorization: Bearer header."
             path="/tokens"
             canEdit={false}
             newLabel="Create key"
@@ -430,6 +430,7 @@ export function ApiKeys() {
                         { value: 'content:read', label: 'Read published content' },
                         { value: 'content:preview', label: 'Preview drafts' },
                         { value: 'admin', label: 'Use the management API' },
+                        { value: 'mcp', label: 'Connect AI tools over MCP' },
                     ],
                 },
                 {

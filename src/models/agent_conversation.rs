@@ -24,6 +24,9 @@ pub struct AgentConversation {
 pub enum Turn {
     User {
         text: String,
+        /// The files handed over with the message, each described in a line.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
     },
     Assistant {
         #[serde(default)]
@@ -57,4 +60,17 @@ pub struct ToolResult {
     pub content: String,
     #[serde(default)]
     pub failed: bool,
+}
+
+/// What the model reads for a person's message: their words, then the files
+/// they handed over with it.
+pub fn said(text: &str, files: &[String]) -> String {
+    if files.is_empty() {
+        return text.to_owned();
+    }
+
+    format!(
+        "{text}\n\nFiles handed over with this message (see list_files, read_file, add_files_to_media):\n- {}",
+        files.join("\n- ")
+    )
 }

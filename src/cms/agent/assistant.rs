@@ -26,15 +26,20 @@ pub struct Assistant<'a> {
 }
 
 impl Assistant<'_> {
-    /// Takes what the person said and works on it.
-    pub async fn hear(&self, conversation: &mut AgentConversation, text: String) -> laravel::Result<()> {
+    /// Takes what the person said, and the files they handed over with it, and works on it.
+    pub async fn hear(
+        &self,
+        conversation: &mut AgentConversation,
+        text: String,
+        files: Vec<String>,
+    ) -> laravel::Result<()> {
         // Saying something else instead of answering "may I delete this?" means no.
         self.settle(conversation, false).await?;
 
         if conversation.messages.is_empty() {
             conversation.title = title_from(&text);
         }
-        conversation.messages.push(Turn::User { text });
+        conversation.messages.push(Turn::User { text, files });
         self.save(conversation, Vec::new()).await?;
 
         self.work(conversation).await
@@ -182,9 +187,13 @@ impl Assistant<'_> {
              New entries are drafts unless they ask you to publish. \
              When a tool fails, read the error, fix what it names, and try again; tell them when something is not possible. \
              Anything that deletes is shown to them to approve before it runs, so call the tool directly instead of asking first.\n\n\
-             You cannot upload files or create API keys; point them to the Media and API keys screens for those. \
+             They can hand you files with a message: media, CSV and other text files, and zip archives, which arrive already unpacked. \
+             Read a text file with read_file, a long one in parts, and work through every row when asked to import one. \
+             Put images and other media into the library with add_files_to_media, then use the media IDs it returns wherever they are wanted. \
+             You cannot see inside an image, so do not invent alt text from nothing; base it on the file name or what they tell you. \
+             You cannot create API keys; point them to the API keys screen for those. \
              Requests may arrive as transcribed speech, so read past small mishearings and ask when a name is unclear.\n\n\
-             Keep replies short and plain. Say what you did, naming what you created or changed, and skip IDs unless they help. Simple Markdown is fine.\n\n\
+             Keep replies short and plain. Say what you did, naming what you created or changed, and skip IDs unless they help. Write plain text without Markdown, since the panel shows your words as they are.\n\n\
              The site today ({today}):\n\
              Post types: {post_types}\n\
              Taxonomies: {taxonomies}\n\

@@ -6,6 +6,8 @@
 //! (2025-11-25 and earlier), and stateless ones that put the protocol version
 //! on every request (2026-07-28).
 
+pub mod files;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use laravel::prelude::*;
@@ -28,7 +30,7 @@ const INVALID_PARAMS: i64 = -32602;
 const HEADER_MISMATCH: i64 = -32020;
 const UNSUPPORTED_VERSION: i64 = -32022;
 
-const INSTRUCTIONS: &str = "These tools manage a TWG CMS website: its entries, post types, taxonomies, custom field groups, menus, media, options, SEO, users, and settings. Call get_site_overview first to learn the site's post types and slugs. Tools that update a record say when they replace it whole; read the record first in that case.";
+const INSTRUCTIONS: &str = "These tools manage a TWG CMS website: its entries, post types, taxonomies, custom field groups, menus, media, options, SEO, users, and settings. Call get_site_overview first to learn the site's post types and slugs. Tools that update a record say when they replace it whole; read the record first in that case. To work with files (media, CSV, zip archives), send each one as a multipart POST, field `file`, to `/api/mcp/files` on this server with the same Authorization header; a zip is unpacked on the server. Then use list_files, read_file, and add_files_to_media.";
 
 struct Failure {
     status: StatusCode,
@@ -48,10 +50,16 @@ impl Failure {
     }
 }
 
-pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+/// Lets in a key that may use MCP, held by someone who may use the assistant.
+async fn admit(request: &Request, user: &User) -> laravel::Result<()> {
     let token = request.extension::<ApiToken>().or_abort(401)?;
     laravel::abort_unless(token.allows("mcp"), 403)?;
-    access::authorize(&user, "agent.use").await?;
+
+    access::authorize(user, "agent.use").await
+}
+
+pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    admit(&request, &user).await?;
 
     let Ok(message) = request.json::<Value>() else {
         return Ok(failed(
