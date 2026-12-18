@@ -3,6 +3,7 @@ pub mod agent;
 pub mod cache;
 pub mod content;
 pub mod fields;
+pub mod forms;
 pub mod images;
 pub mod install;
 pub mod languages;
