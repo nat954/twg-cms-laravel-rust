@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session,
-    settings, site_visits, sites, taxonomies, terms, tokens, users,
+    agent, entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo,
+    session, settings, site_visits, sites, taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -133,6 +133,32 @@ pub fn routes(route: &mut Router) {
         });
 
         route.post("/site-visits", site_visits::store);
+
+        route.middleware(can("agent.use")).group(|route| {
+            route.get("/agent", agent::show);
+            route.get("/agent/conversations", agent::conversations::index);
+            route.post("/agent/conversations", agent::conversations::store);
+            route.get("/agent/conversations/{conversation}", agent::conversations::show);
+            route.delete("/agent/conversations/{conversation}", agent::conversations::destroy);
+            route.post("/agent/conversations/{conversation}/messages", agent::messages::store);
+            route.post("/agent/conversations/{conversation}/approvals", agent::approvals::store);
+            route.post("/agent/transcriptions", agent::transcriptions::store);
+            route.get("/agent/files", agent::files::index);
+            route
+                .post("/agent/files", agent::files::store)
+                .middleware(agent::files::upload_limit());
+            route
+                .post("/agent/files/media", agent::files::media::store)
+                .middleware(can("media.upload"));
+            route.get("/agent/files/{file}", agent::files::show);
+            route.delete("/agent/files/{file}", agent::files::destroy);
+        });
+
+        route.middleware(can("settings.manage")).group(|route| {
+            route.get("/agent/settings", agent::settings::show);
+            route.put("/agent/settings", agent::settings::update);
+            route.get("/agent/models", agent::models::index);
+        });
 
         route.middleware(can("sites.manage")).group(|route| {
             route.get("/sites", sites::index);

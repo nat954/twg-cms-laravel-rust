@@ -1,4 +1,5 @@
 mod handle_inertia_requests;
+mod management_api;
 
 use laravel::auth::Auth;
 use laravel::config::Section;
@@ -6,6 +7,7 @@ use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
+pub use management_api::{ManagementApi, ProvideManagementApi};
 
 use crate::cms::access;
 use crate::cms::sites::{self, Sites};

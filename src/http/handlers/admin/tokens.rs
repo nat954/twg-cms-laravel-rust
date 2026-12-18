@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::cms::access::{self, AccessCache};
 use crate::models::{ApiToken, TokenKind, User};
 
-const ABILITIES: &[&str] = &["content:read", "content:preview", "admin", "*"];
+const ABILITIES: &[&str] = &["content:read", "content:preview", "admin", "mcp", "*"];
 
 #[laravel::query]
 pub struct TokenFilters {
@@ -54,7 +54,7 @@ pub async fn store(
             .iter()
             .any(|ability| !ABILITIES.contains(&ability.as_str()))
     {
-        invalid!(abilities => "Choose at least one of: content:read, content:preview, admin, *.");
+        invalid!(abilities => "Choose at least one of: content:read, content:preview, admin, mcp, *.");
     }
 
     let expires_at: Option<Timestamp> = input
