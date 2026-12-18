@@ -408,3 +408,69 @@ async fn the_configured_model_writes_seo_from_content_and_custom_fields(app: App
 
     Ok(())
 }
+
+#[laravel::test]
+async fn term_pages_carry_a_head_built_from_their_templates(app: Application) -> laravel::Result<()> {
+    let (token, key) = admin().await?;
+
+    app.put("/api/v1/admin/settings")
+        .token(&token)
+        .json(json!({ "settings": { "site_name": "Farmland" } }))
+        .await
+        .assert_ok();
+    app.post("/api/v1/admin/terms")
+        .token(&token)
+        .json(json!({ "taxonomy": "category", "name": "Fencing", "description": "Everything about fences." }))
+        .await
+        .assert_created();
+
+    app.get("/api/v1/terms/category/fencing")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("data.seo.title", "Fencing - Farmland")
+        .assert_json_path("data.seo.description", "Everything about fences.")
+        .assert_json_path(
+            "data.seo.robots",
+            "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1",
+        );
+
+    let settings = json!({
+        "separator": "|",
+        "taxonomies": { "category": { "title_template": "%taxonomy%: %term% %sep% %sitename%", "noindex": true } },
+    });
+
+    app.post("/api/v1/admin/seo/examples")
+        .token(&token)
+        .json(json!({ "settings": settings, "subject": "taxonomy:category" }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.title", "Category: Fencing | Farmland")
+        .assert_json_path("data.sample", "Fencing");
+    app.post("/api/v1/admin/seo/examples")
+        .token(&token)
+        .json(json!({ "settings": { "homepage_title": "Welcome to %sitename%" }, "subject": "home" }))
+        .await
+        .assert_ok()
+        .assert_json_path("data.title", "Welcome to Farmland");
+    app.post("/api/v1/admin/seo/examples")
+        .token(&token)
+        .json(json!({ "settings": {}, "subject": "post_type:post" }))
+        .await
+        .assert_ok()
+        .assert_json_path("missing", "Add a post to see an example.");
+
+    app.put("/api/v1/admin/seo/settings")
+        .token(&token)
+        .json(json!({ "settings": settings }))
+        .await
+        .assert_ok();
+    app.get("/api/v1/terms/category/fencing")
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("data.seo.title", "Category: Fencing | Farmland")
+        .assert_json_path("data.seo.robots", "noindex, follow");
+
+    Ok(())
+}

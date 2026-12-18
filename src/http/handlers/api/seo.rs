@@ -31,8 +31,8 @@ pub async fn sitemap(request: Request) -> laravel::Result<Response> {
             })
             .collect();
 
-        if !settings.noindex_site {
-            for (taxonomy, path) in terms::archives(&presenter).await? {
+        for (taxonomy, path) in terms::archives(&presenter).await? {
+            if settings.lists_taxonomy(&taxonomy) {
                 urls.push(json!({ "type": taxonomy, "url": settings.url(&path), "path": path, "updated_at": null }));
             }
         }

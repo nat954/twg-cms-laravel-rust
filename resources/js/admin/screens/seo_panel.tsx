@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { api, type Json } from '../api';
 import { MediaPicker } from '../fields';
+import { TemplateInput } from '../templates';
 import { Badge, Button, Card, Checkbox, Input, Labeled, Textarea, useAction } from '../ui';
 
 const robots = ['noindex', 'nofollow', 'noarchive', 'nosnippet', 'noimageindex'];
@@ -60,9 +61,9 @@ export function SeoPanel({
                     {preview && <SearchPreview preview={preview} />}
                     <Labeled
                         label="SEO title"
-                        hint="Leave blank to use the site's title template. Supports %title%, %sitename%, %sep%."
+                        hint="Leave blank to use the site's title template. Variables such as %title%, %sep% and %sitename% work here."
                     >
-                        <Input value={seo.title ?? ''} onChange={(event) => onChange({ title: event.target.value })} />
+                        <TemplateInput value={seo.title ?? ''} onChange={(title) => onChange({ title })} />
                         <Meter length={(preview?.title ?? '').length} best={[15, 60]} unit="characters as shown" />
                     </Labeled>
                     <Labeled label="Meta description">
@@ -252,7 +253,7 @@ function Frame({ children, className }: { children: ReactNode; className?: strin
     return <div className={`rounded-lg border border-zinc-200 bg-zinc-50 p-4 ${className ?? ''}`}>{children}</div>;
 }
 
-function SearchPreview({ preview }: { preview: Json }) {
+export function SearchPreview({ preview }: { preview: Json }) {
     const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
     const mobile = device === 'mobile';
     let trail = preview.canonical;

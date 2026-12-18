@@ -101,7 +101,7 @@ async fn term_at(presenter: &Presenter, path: &str) -> laravel::Result<Option<Va
             .copied()
             .unwrap_or_default();
 
-        return Ok(Some(terms::present(presenter, taxonomy, &term, count).await?));
+        return Ok(Some(terms::present_page(presenter, taxonomy, &term, count).await?));
     }
 
     Ok(None)

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::cms::content::{Presenter, media_json};
 use crate::cms::settings::{General, frontend_url};
-use crate::models::{Entry, Media, PostType};
+use crate::models::{Entry, Media, PostType, Taxonomy, Term};
 
 /// Site-wide SEO settings, stored under the `seo` key.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -19,6 +19,9 @@ pub struct SeoSettings {
     pub description_template: String,
     pub homepage_title: String,
     pub homepage_description: String,
+    /// For the pages of taxonomy terms, such as a category's archive.
+    pub term_title_template: String,
+    pub term_description_template: String,
     pub default_og_image: Option<u64>,
     pub twitter_card: String,
     pub twitter_site: String,
@@ -35,6 +38,8 @@ pub struct SeoSettings {
     pub verification: HashMap<String, String>,
     /// Overrides for each post type, keyed by its slug.
     pub post_types: HashMap<String, PostTypeSeo>,
+    /// Overrides for each taxonomy's term pages, keyed by its slug.
+    pub taxonomies: HashMap<String, PostTypeSeo>,
 }
 
 impl Default for SeoSettings {
@@ -45,6 +50,8 @@ impl Default for SeoSettings {
             description_template: "%excerpt%".to_owned(),
             homepage_title: "%sitename% %sep% %tagline%".to_owned(),
             homepage_description: "%tagline%".to_owned(),
+            term_title_template: "%term% %sep% %sitename%".to_owned(),
+            term_description_template: "%term_description%".to_owned(),
             default_og_image: None,
             twitter_card: "summary_large_image".to_owned(),
             twitter_site: String::new(),
@@ -56,6 +63,7 @@ impl Default for SeoSettings {
             knowledge_graph: KnowledgeGraph::default(),
             verification: HashMap::new(),
             post_types: HashMap::new(),
+            taxonomies: HashMap::new(),
         }
     }
 }
@@ -66,6 +74,15 @@ impl SeoSettings {
     /// The frontend's address on the host form the site has chosen.
     pub fn site_url(&self) -> String {
         on_host_form(&frontend_url(), self.canonical_www)
+    }
+
+    /// Whether a taxonomy's term pages belong in the sitemap.
+    pub fn lists_taxonomy(&self, slug: &str) -> bool {
+        !self.noindex_site
+            && !self
+                .taxonomies
+                .get(slug)
+                .is_some_and(|seo| seo.noindex || seo.exclude_from_sitemap)
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -226,19 +243,12 @@ pub fn meta(page: &Page<'_>, general: &General, settings: &SeoSettings) -> Meta 
         .map(str::to_owned)
         .unwrap_or_else(|| truncate(&strip_html(page.content), 160));
 
-    let render = |template: &str| {
-        collapse(
-            &template
-                .replace("%title%", page.title)
-                .replace("%sitename%", &general.site_name)
-                .replace("%tagline%", &general.tagline)
-                .replace("%sitedesc%", &general.tagline)
-                .replace("%sep%", &settings.separator)
-                .replace("%excerpt%", &excerpt)
-                .replace("%currentyear%", &laravel::now().year().to_string()),
-            &settings.separator,
-        )
+    let variables = Variables {
+        title: page.title,
+        excerpt: &excerpt,
+        ..Variables::default()
     };
+    let render = |template: &str| variables.render(template, general, settings);
 
     let title = match (&seo.title, page.is_front_page) {
         (Some(title), _) => render(title),
@@ -283,6 +293,92 @@ pub fn meta(page: &Page<'_>, general: &General, settings: &SeoSettings) -> Meta 
         og_description,
         image_id,
     }
+}
+
+/// What a template's `%variables%` stand for on one page.
+#[derive(Default)]
+struct Variables<'a> {
+    title: &'a str,
+    excerpt: &'a str,
+    term: &'a str,
+    taxonomy: &'a str,
+    term_description: &'a str,
+}
+
+impl Variables<'_> {
+    fn render(&self, template: &str, general: &General, settings: &SeoSettings) -> String {
+        collapse(
+            &template
+                .replace("%title%", self.title)
+                .replace("%sitename%", &general.site_name)
+                .replace("%tagline%", &general.tagline)
+                .replace("%sitedesc%", &general.tagline)
+                .replace("%sep%", &settings.separator)
+                .replace("%excerpt%", self.excerpt)
+                .replace("%term_description%", self.term_description)
+                .replace("%term%", self.term)
+                .replace("%taxonomy%", self.taxonomy)
+                .replace("%currentyear%", &laravel::now().year().to_string()),
+            &settings.separator,
+        )
+    }
+}
+
+/// The metadata a frontend renders in `<head>` for a term's page.
+pub fn term_head(taxonomy: &Taxonomy, term: &Term, path: &str, general: &General, settings: &SeoSettings) -> Value {
+    let taxonomy_seo = settings.taxonomies.get(&taxonomy.slug).cloned().unwrap_or_default();
+    let described = strip_html(term.description.as_deref().unwrap_or_default());
+    let variables = Variables {
+        title: &term.name,
+        excerpt: &described,
+        term: &term.name,
+        taxonomy: &taxonomy.singular_name,
+        term_description: &described,
+    };
+
+    let title = variables.render(
+        taxonomy_seo
+            .title_template
+            .as_deref()
+            .unwrap_or(&settings.term_title_template),
+        general,
+        settings,
+    );
+    let description = variables.render(
+        taxonomy_seo
+            .description_template
+            .as_deref()
+            .unwrap_or(&settings.term_description_template),
+        general,
+        settings,
+    );
+    let url = settings.url(path);
+    let robots = if settings.noindex_site || taxonomy_seo.noindex {
+        "noindex, follow"
+    } else {
+        "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
+    };
+
+    json!({
+        "title": title,
+        "description": description,
+        "canonical": url,
+        "robots": robots,
+        "og": {
+            "type": "website",
+            "title": title,
+            "description": description,
+            "url": url,
+            "site_name": general.site_name,
+            "locale": general.language,
+        },
+        "twitter": {
+            "card": settings.twitter_card,
+            "site": settings.twitter_site,
+            "title": title,
+            "description": description,
+        },
+    })
 }
 
 /// The metadata a frontend renders in `<head>` for one entry.

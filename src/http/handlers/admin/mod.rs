@@ -12,6 +12,7 @@ pub mod restorations;
 pub mod revisions;
 pub mod roles;
 pub mod seo;
+pub mod seo_examples;
 pub mod seo_suggestions;
 pub mod session;
 pub mod settings;

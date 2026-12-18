@@ -11,8 +11,9 @@ use crate::cms::content::Presenter;
 use crate::cms::fields::{self, References};
 use crate::cms::languages::Languages;
 use crate::cms::location::{Location, Target};
+use crate::cms::seo::{self, SeoSettings};
 use crate::cms::settings::absolute_url;
-use crate::models::{EntryTerm, Taxonomy, Term};
+use crate::models::{EntryTerm, Setting, Taxonomy, Term};
 
 /// Replaces an entry's terms in each submitted taxonomy. `submitted` maps a
 /// taxonomy's slug to term IDs; taxonomies it leaves out keep their terms.
@@ -232,6 +233,23 @@ pub async fn present(presenter: &Presenter, taxonomy: &Taxonomy, term: &Term, co
 
     presented["count"] = json!(count);
     presented["fields"] = Value::Object(fields::format(&definitions, &term.fields, &resolved));
+
+    Ok(presented)
+}
+
+/// A term as its own page: in full, with the `<head>` a frontend renders for it.
+pub async fn present_page(
+    presenter: &Presenter,
+    taxonomy: &Taxonomy,
+    term: &Term,
+    count: u64,
+) -> laravel::Result<Value> {
+    let mut presented = present(presenter, taxonomy, term, count).await?;
+
+    if let Some(path) = path(taxonomy, term, &presenter.languages, &presenter.term_parents) {
+        let settings: SeoSettings = Setting::read(SeoSettings::KEY).await?;
+        presented["seo"] = seo::term_head(taxonomy, term, &path, &presenter.general, &settings);
+    }
 
     Ok(presented)
 }

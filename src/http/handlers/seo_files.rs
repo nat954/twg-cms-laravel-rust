@@ -45,8 +45,8 @@ pub async fn sitemap() -> laravel::Result<Response> {
         }
     }
 
-    if !settings.noindex_site {
-        for (_, path) in terms::archives(&presenter).await? {
+    for (taxonomy, path) in terms::archives(&presenter).await? {
+        if settings.lists_taxonomy(&taxonomy) {
             xml.push_str(&format!(
                 "  <url><loc>{}</loc></url>\n",
                 xml_escape(&settings.url(&path))

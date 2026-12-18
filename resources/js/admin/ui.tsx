@@ -15,6 +15,7 @@ import {
     type KeyboardEvent as ReactKeyboardEvent,
     type OptionHTMLAttributes,
     type ReactNode,
+    type Ref,
     type TextareaHTMLAttributes,
 } from 'react';
 import { api, errorMessage, type Json } from './api';
@@ -22,7 +23,7 @@ import { api, errorMessage, type Json } from './api';
 const control =
     'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 hover:border-zinc-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-600/15 disabled:bg-zinc-100 disabled:text-zinc-500';
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
     return <input {...props} className={`${control} ${props.className ?? ''}`} />;
 }
 

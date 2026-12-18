@@ -2,7 +2,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
     agent, entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo,
-    seo_suggestions, session, settings, site_visits, sites, taxonomies, terms, tokens, users,
+    seo_examples, seo_suggestions, session, settings, site_visits, sites, taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -110,6 +110,7 @@ pub fn routes(route: &mut Router) {
         route.middleware(can("seo.manage")).group(|route| {
             route.get("/seo/settings", seo::settings);
             route.put("/seo/settings", seo::update_settings);
+            route.post("/seo/examples", seo_examples::store);
             route.get("/seo/redirects", seo::redirects);
             route.post("/seo/redirects", seo::store_redirect);
             route.put("/seo/redirects/{redirect}", seo::update_redirect);
