@@ -10,7 +10,17 @@ export interface Session {
     options_pages: Json[];
     general: Json;
     /** Which of the install's websites this admin belongs to. */
-    site: { slug: string; primary: boolean; manages_sites: boolean };
+    site: {
+        slug: string;
+        primary: boolean;
+        manages_sites: boolean;
+        /** The slug of the site whose environments these are. Empty for the first site. */
+        master: string;
+        /** The name of the environment this is, when it is one. */
+        environment: string | null;
+    };
+    /** The environments this user may switch to. Empty when they may not switch. */
+    environments: { slug: string; name: string }[];
     /** The other sites this user may switch to. Empty when they may not switch. */
     sites: { slug: string; name: string }[];
     reload: () => void;

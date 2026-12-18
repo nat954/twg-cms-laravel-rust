@@ -12,7 +12,9 @@ use crate::models::Site;
 pub async fn index() -> laravel::Result<Json<Value>> {
     laravel::abort_unless(sites::is_primary() && sites::managed().await?, 404)?;
 
-    Ok(Json(json!({ "data": Site::query().order_by(Site::name).get().await? })))
+    Ok(Json(
+        json!({ "data": Site::query().filter(Site::environment_of.is_null()).order_by(Site::name).get().await? }),
+    ))
 }
 
 #[laravel::input]
@@ -72,6 +74,7 @@ pub struct SiteInput {
 
 pub async fn update(mut site: Site, Valid(input): Valid<SiteInput>) -> laravel::Result<Json<Value>> {
     laravel::abort_unless(sites::is_primary() && sites::managed().await?, 404)?;
+    laravel::abort_if(site.is_environment(), 404)?;
 
     let domains = sites::claim_domains(&input.domains, Some(site.id)).await?;
     if domains.is_empty() {
@@ -100,6 +103,7 @@ pub struct Removal {
 /// Deletes a site with all of its content, users, and settings.
 pub async fn destroy(site: Site, Query(removal): Query<Removal>) -> laravel::Result<NoContent> {
     laravel::abort_unless(sites::is_primary() && sites::managed().await?, 404)?;
+    laravel::abort_if(site.is_environment(), 404)?;
 
     if removal.confirm.as_deref() != Some(site.slug.as_str()) {
         invalid!(confirm => "Repeat the site's slug to delete it.");

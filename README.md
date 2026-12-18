@@ -127,6 +127,20 @@ One install can serve many websites. This is off by default: turn on "Run severa
 - Point each domain at the container. On FlyWP, list them all in `CMS_DOMAIN`, separated by commas, so the proxy routes them and issues their certificates.
 - Each site opens its own pool of database connections when it is first used, so watch Postgres's `max_connections` as the number of sites grows.
 
+## Environments (staging)
+
+Any site, the first one included, can have environments: full copies of it to test in, such as a staging. Editing an environment never touches the site it copies, which the admin calls live.
+
+- Add one under Environments in the admin, or over `POST /api/v1/admin/environments` with a `name` and `domains`. It starts with everything live has, including users, roles, and API keys. Make as many as you need.
+- An environment is reached like a site: its admin is at `https://{its domain}/admin` and its API at `https://{its domain}/api/v1`. Point a test version of the frontend at that address to connect it to the environment.
+- **Sync from live** (`POST /api/v1/admin/environments/{slug}/sync`) replaces the environment's content with live's. **Push to live** (`POST .../{slug}/push`) replaces live's content with the environment's. Both copy everything that is content or configuration: entries, terms, media, menus, field groups, post types, options, redirects, and settings.
+- A push is refused with a `409` when live has changed since the environment last synced, because it would undo those changes. Sync first, or send `{ "overwrite": true }` to replace them. The admin asks you to confirm.
+- Users, roles, and API keys are copied once and then kept apart, and neither sync nor push touches them. Give someone an account on a staging only, and they can edit there without being able to sign in to live.
+- The `environments.request` capability lets a user of an environment ask for its edits to go live, with a note. Someone with `environments.manage` on live approves by pushing, or declines. Administrators have both, new installs give editors `environments.request`, and either can be ticked for any role under Roles.
+- People with `environments.manage` get an environment switcher in the admin header, which signs them in to the environment as the user with their email.
+- Copies share uploaded files rather than duplicating them. A file is deleted when the last copy that shows it lets go.
+- An environment is a Postgres schema like any other site's, so `twg-cms sites:migrate` keeps it up to date and its domains go in `CMS_DOMAIN` on FlyWP.
+
 ## Deploying on FlyWP
 
 The CMS ships as one Docker image. FlyWP's nginx proxy routes a domain to any container on its Docker network that declares `VIRTUAL_HOST`, and issues the certificate named in `LETSENCRYPT_HOST`. `docker-compose.yml` sets that up alongside a Postgres container.

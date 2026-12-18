@@ -15,7 +15,7 @@ use crate::cms::languages::Languages;
 use crate::cms::live::LiveUpdates;
 use crate::cms::location::{Location, Target};
 use crate::cms::settings::{General, absolute_url};
-use crate::cms::{sites, terms};
+use crate::cms::{environments, sites, terms};
 use crate::config::cms::Cms;
 use crate::models::{Entry, FieldGroup, Media, Menu, MenuItem, OptionsPage, PostType, Taxonomy, User};
 
@@ -536,6 +536,7 @@ pub async fn refresh_descendant_paths(parent: &Entry, post_types: &HashMap<Strin
 /// WebSocket channel when that is on), and pings the revalidation webhook.
 pub async fn changed(kind: &'static str, action: &'static str, id: u64, path: Option<String>) -> laravel::Result<()> {
     laravel::resolve::<ContentCache>().await?.flush();
+    environments::mark_changed().await?;
 
     let mut payload = json!({ "kind": kind, "action": action, "id": id, "path": path });
     if !sites::is_primary() {

@@ -1,8 +1,9 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo, session,
-    settings, site_visits, sites, taxonomies, terms, tokens, users,
+    entries, environment_pushes, environment_syncs, environments, field_groups, media, menus, options_pages,
+    post_types, push_requests, restorations, revisions, roles, seo, session, settings, site_visits, sites, taxonomies,
+    terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -139,6 +140,20 @@ pub fn routes(route: &mut Router) {
             route.post("/sites", sites::store);
             route.put("/sites/{site}", sites::update);
             route.delete("/sites/{site}", sites::destroy);
+        });
+
+        route.get("/environments", environments::index);
+        route.middleware(can("environments.manage")).group(|route| {
+            route.post("/environments", environments::store);
+            route.put("/environments/{environment}", environments::update);
+            route.delete("/environments/{environment}", environments::destroy);
+            route.post("/environments/{environment}/sync", environment_syncs::store);
+            route.post("/environments/{environment}/push", environment_pushes::store);
+            route.delete("/environments/{environment}/push-request", push_requests::destroy);
+        });
+        route.middleware(can("environments.request")).group(|route| {
+            route.post("/push-request", push_requests::store);
+            route.delete("/push-request", push_requests::withdraw);
         });
 
         route.middleware(can("settings.manage")).group(|route| {

@@ -32,6 +32,12 @@ pub fn is_primary() -> bool {
     CURRENT.try_with(|_| ()).is_err()
 }
 
+/// The slug of the site whose content this request's site copies, when the
+/// request is for an environment. Empty for the first site.
+pub fn environment_of() -> Option<String> {
+    CURRENT.try_with(|site| site.environment_of.clone()).ok().flatten()
+}
+
 /// Where the current site's frontend lives, when it is not the first site.
 pub fn frontend_url() -> Option<String> {
     CURRENT
@@ -66,11 +72,18 @@ pub async fn managed() -> laravel::Result<bool> {
     Ok(db::using_connection(primary, General::read()).await?.multisite)
 }
 
-/// Every site but the first, read from the first site's tables wherever the caller is.
+/// Every site but the first, environments included, read from the first
+/// site's tables wherever the caller is.
 pub async fn registry() -> laravel::Result<Vec<Site>> {
+    on_registry(Site::query().order_by(Site::name).get()).await
+}
+
+/// Runs `work` on the first site's tables, where the sites are registered.
+pub async fn on_registry<T>(work: impl Future<Output = laravel::Result<T>>) -> laravel::Result<T> {
     let primary = laravel::config().database.default.clone();
 
-    db::using_connection(primary, Site::query().order_by(Site::name).get()).await
+    // Boxed so that a large piece of work is not copied up the stack by each wrapper.
+    db::using_connection(primary, Box::pin(work)).await
 }
 
 impl Sites {
@@ -105,17 +118,19 @@ impl Sites {
     }
 }
 
-fn connection_name(slug: &str) -> String {
+/// The name of a site's schema, and of the connection that looks only at it.
+pub fn connection_name(slug: &str) -> String {
     format!("site_{slug}")
 }
 
 /// Registers the site's connection: the default one, looking only at the site's schema.
-async fn connect(site: &Site) -> laravel::Result<String> {
+pub async fn connect(site: &Site) -> laravel::Result<String> {
     let name = connection_name(&site.slug);
     let manager = laravel::resolve::<DatabaseManager>().await?;
 
     if !manager.connection_names().contains(&name) {
-        let config = db::default_connection()?
+        // Built from the first site's connection, whichever site is asking.
+        let config = db::connection(&laravel::config().database.default)?
             .configuration()
             .clone()
             .initialize(AssertSqlSafe(format!("SET search_path TO \"{name}\"")));
@@ -131,7 +146,9 @@ async fn connect(site: &Site) -> laravel::Result<String> {
 pub async fn within<T>(site: Arc<Site>, work: impl Future<Output = T>) -> laravel::Result<T> {
     let connection = connect(&site).await?;
 
-    Ok(CURRENT.scope(site, db::using_connection(connection, work)).await)
+    Ok(CURRENT
+        .scope(site, db::using_connection(connection, Box::pin(work)))
+        .await)
 }
 
 /// Runs `work` for the first site and then for every active site.
@@ -194,39 +211,9 @@ pub async fn claim_domains(domains: &[String], keeping: Option<u64>) -> laravel:
 /// Registers a site, builds its schema, and gives it the default roles, post
 /// types, and an administrator. Call from the first site.
 pub async fn create(new: NewSite) -> laravel::Result<Site> {
-    let simple = !new.slug.is_empty()
-        && new.slug.len() <= 40
-        && new
-            .slug
-            .chars()
-            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_');
-
-    if !simple {
-        invalid!(slug => "Use up to 40 lowercase letters, numbers, and underscores.");
-    }
-    if Site::query().filter(Site::slug.eq(&new.slug)).exists().await? {
-        invalid!(slug => "Another site already uses this slug.");
-    }
-
-    let domains = claim_domains(&new.domains, None).await?;
-
-    let site = create!(Site {
-        slug: &new.slug,
-        name: &new.name,
-        domains,
-        frontend_url: new.frontend_url.clone(),
-        active: true,
-    })
-    .await?;
-
-    let connection = connect(&site).await?;
-    db::connection(&connection)?
-        .query(AssertSqlSafe(format!("CREATE SCHEMA IF NOT EXISTS \"{connection}\"")))
-        .statement()
-        .await?;
+    let site = register(&new.slug, &new.name, &new.domains, new.frontend_url.clone(), None).await?;
 
     let built = within(Arc::new(site.clone()), async {
-        db::migrate().await?;
         install::defaults().await?;
 
         create!(User {
@@ -243,6 +230,55 @@ pub async fn create(new: NewSite) -> laravel::Result<Site> {
     .await?;
 
     if let Err(error) = built {
+        destroy(site).await?;
+
+        return Err(error);
+    }
+
+    Ok(site)
+}
+
+/// Registers a site and builds its schema with empty tables. Call on the
+/// first site's tables.
+pub async fn register(
+    slug: &str,
+    name: &str,
+    domains: &[String],
+    frontend_url: Option<String>,
+    environment_of: Option<String>,
+) -> laravel::Result<Site> {
+    let simple = !slug.is_empty()
+        && slug.len() <= 40
+        && slug
+            .chars()
+            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_');
+
+    if !simple {
+        invalid!(slug => "Use up to 40 lowercase letters, numbers, and underscores.");
+    }
+    if Site::query().filter(Site::slug.eq(slug)).exists().await? {
+        invalid!(slug => "Another site or environment already uses this slug.");
+    }
+
+    let domains = claim_domains(domains, None).await?;
+
+    let site = create!(Site {
+        slug,
+        name,
+        domains,
+        frontend_url,
+        active: true,
+        environment_of,
+    })
+    .await?;
+
+    let connection = connect(&site).await?;
+    db::connection(&connection)?
+        .query(AssertSqlSafe(format!("CREATE SCHEMA IF NOT EXISTS \"{connection}\"")))
+        .statement()
+        .await?;
+
+    if let Err(error) = within(Arc::new(site.clone()), db::migrate()).await? {
         destroy(site).await?;
 
         return Err(error);
@@ -269,8 +305,24 @@ pub fn media_root(slug: &str) -> String {
     format!("sites/{slug}")
 }
 
-/// Deletes a site's registration, everything in its schema, and its uploads.
+/// Deletes a site's registration, everything in its schema, and its uploads,
+/// along with its environments. Call on the first site's tables.
 pub async fn destroy(site: Site) -> laravel::Result<()> {
+    if !site.is_environment() {
+        for environment in Site::query().filter(Site::environment_of.eq(&site.slug)).get().await? {
+            Box::pin(destroy(environment)).await?;
+        }
+    }
+
+    storage::disk("public")?
+        .delete_directory(&media_root(&site.slug))
+        .await?;
+
+    unregister(site).await
+}
+
+/// Deletes a site's registration and everything in its schema, leaving its uploads.
+pub async fn unregister(site: Site) -> laravel::Result<()> {
     let connection = connect(&site).await?;
 
     db::connection(&connection)?
@@ -281,10 +333,6 @@ pub async fn destroy(site: Site) -> laravel::Result<()> {
     laravel::resolve::<DatabaseManager>()
         .await?
         .remove_connection(&connection);
-
-    storage::disk("public")?
-        .delete_directory(&media_root(&site.slug))
-        .await?;
 
     site.delete().await?;
     laravel::resolve::<Sites>().await?.forget();

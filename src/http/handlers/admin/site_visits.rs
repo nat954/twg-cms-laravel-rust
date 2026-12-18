@@ -8,7 +8,7 @@ use laravel::validation::{ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::cms::{access, sites};
+use crate::cms::{access, environments, sites};
 use crate::models::User;
 
 /// Set in the session of someone who arrived through a pass.
@@ -43,6 +43,20 @@ pub async fn may_switch(user: &User, request: &Request) -> laravel::Result<bool>
         .unwrap_or(false))
 }
 
+/// Whether this request may move between a site and its environments: it
+/// manages them from the site they copy, or it came from there through a pass.
+pub async fn may_change_environment(user: &User, request: &Request) -> laravel::Result<bool> {
+    if sites::environment_of().is_none() {
+        return access::can(user, "environments.manage").await;
+    }
+
+    Ok(request
+        .session()
+        .ok()
+        .and_then(|session| session.get::<bool>(NETWORK_SESSION))
+        .unwrap_or(false))
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Visit {
@@ -57,16 +71,26 @@ pub async fn store(
 ) -> laravel::Result<Json<Value>> {
     let (visit, request) = input.into_parts();
 
-    laravel::abort_unless(may_switch(&user, &request).await?, 403)?;
-
     let slug = visit.site.clone().unwrap_or_default();
+    let within_family = slug == environments::master() || environments::find(&slug).await?.is_some();
+
+    let allowed = if within_family {
+        may_change_environment(&user, &request).await?
+    } else {
+        may_switch(&user, &request).await?
+    };
+    laravel::abort_unless(allowed, 403)?;
+
     let origin = request.origin();
 
     let address = if slug.is_empty() {
         laravel::config().app.url.trim_end_matches('/').to_owned()
     } else {
         let registry = sites::registry().await?;
-        let Some(site) = registry.iter().find(|site| site.slug == slug && site.active) else {
+        let Some(site) = registry
+            .iter()
+            .find(|site| site.slug == slug && site.active && (within_family || !site.is_environment()))
+        else {
             invalid!(site => "There is no active site with this slug.");
         };
         let Some(domain) = site.domains.first() else {
