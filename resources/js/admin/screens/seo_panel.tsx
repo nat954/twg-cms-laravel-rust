@@ -1,29 +1,52 @@
 import { useState, type ReactNode } from 'react';
-import { type Json } from '../api';
+import { api, type Json } from '../api';
 import { MediaPicker } from '../fields';
-import { Badge, Button, Card, Checkbox, Input, Labeled, Textarea } from '../ui';
+import { Badge, Button, Card, Checkbox, Input, Labeled, Textarea, useAction } from '../ui';
 
 const robots = ['noindex', 'nofollow', 'noarchive', 'nosnippet', 'noimageindex'];
 const platforms = ['Facebook', 'X', 'LinkedIn', 'WhatsApp', 'Slack'] as const;
 
 type Platform = (typeof platforms)[number];
 
-/** The SEO card of an editor: search and social previews and the fields behind them. */
+/** The SEO card of an editor: search and social previews, the fields behind them, and AI suggestions. */
 export function SeoPanel({
     seo,
     onChange,
     analysis,
     preview,
+    source,
 }: {
     seo: Json;
     onChange: (patch: Json) => void;
     analysis: Json;
     preview: Json;
+    /** The content AI suggestions are written from. */
+    source: () => Json;
 }) {
     const [tab, setTab] = useState<'search' | 'social'>('search');
     const [overriding, setOverriding] = useState(Boolean(seo.canonical));
+    const { run, busy } = useAction();
+
+    const generate = () =>
+        run(async () => {
+            const suggested = await api('POST', '/seo/suggestions', source());
+
+            onChange(Object.fromEntries(Object.entries(suggested.data).filter(([, value]) => value !== null)));
+        }, 'SEO filled in. Review it before you save.');
+
     return (
-        <Card title="SEO" actions={analysis && <Score score={analysis.score} />}>
+        <Card
+            title="SEO"
+            actions={
+                <>
+                    {analysis && <Score score={analysis.score} />}
+                    <Button disabled={busy} onClick={() => void generate()}>
+                        <Sparkle />
+                        {busy ? 'Writing…' : 'Generate with AI'}
+                    </Button>
+                </>
+            }
+        >
             <Tabs
                 value={tab}
                 onChange={setTab}
@@ -149,6 +172,14 @@ export function SeoPanel({
 
 function Score({ score }: { score: number }) {
     return <Badge tone={score >= 80 ? 'green' : score >= 50 ? 'amber' : 'red'}>SEO score {score}/100</Badge>;
+}
+
+function Sparkle() {
+    return (
+        <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden="true">
+            <path d="M6.5 1.5 7.9 5.6 12 7l-4.1 1.4L6.5 12.5 5.1 8.4 1 7l4.1-1.4zM12.5 9.5l.7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7z" />
+        </svg>
+    );
 }
 
 function Tabs<T extends string>({

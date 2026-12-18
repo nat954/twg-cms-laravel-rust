@@ -2,7 +2,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
     agent, entries, field_groups, media, menus, options_pages, post_types, restorations, revisions, roles, seo,
-    session, settings, site_visits, sites, taxonomies, terms, tokens, users,
+    seo_suggestions, session, settings, site_visits, sites, taxonomies, terms, tokens, users,
 };
 use crate::http::middleware::can;
 
@@ -32,6 +32,9 @@ pub fn routes(route: &mut Router) {
                 .delete("/entries/{entry}", entries::destroy)
                 .middleware(can("entries.delete"));
             route.post("/seo/analyze", seo::analyze);
+            route
+                .post("/seo/suggestions", seo_suggestions::store)
+                .middleware(can("entries.edit"));
 
             route.get("/entries/{entry}/revisions", revisions::index);
             route.get("/revisions/{revision}", revisions::show);

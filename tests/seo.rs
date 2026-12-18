@@ -345,3 +345,66 @@ async fn the_editor_previews_an_unsaved_entry(app: Application) -> laravel::Resu
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_configured_model_writes_seo_from_content_and_custom_fields(app: Application) -> laravel::Result<()> {
+    let (token, _) = admin().await?;
+    let subject = json!({
+        "post_type": "page",
+        "title": "Fencing",
+        "content": "<p>We build rural fences across the Waikato.</p>",
+        "fields": { "intro": "<p>Post and rail, deer netting and electric fences.</p>", "gallery": [4, 9] },
+    });
+
+    app.post("/api/v1/admin/seo/suggestions")
+        .token(&token)
+        .json(subject.clone())
+        .await
+        .assert_unprocessable();
+
+    app.put("/api/v1/admin/settings")
+        .token(&token)
+        .json(json!({ "settings": { "site_name": "Farmland" } }))
+        .await
+        .assert_ok();
+    app.put("/api/v1/admin/agent/settings")
+        .token(&token)
+        .json(json!({ "settings": {
+            "provider": "anthropic",
+            "connections": { "anthropic": { "api_key": "sk-ant-test" } },
+        } }))
+        .await
+        .assert_ok();
+
+    let answer = json!({
+        "title": "Rural Fencing in the Waikato",
+        "description": "Rural fencing built to last.",
+        "focus_keyword": "Rural Fencing",
+        "og_title": "Fences that last",
+        "og_description": "Post and rail, deer netting and electric fences.",
+    });
+    let http = laravel::http::client::fake().with(
+        "api.anthropic.com/v1/messages",
+        json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": format!("```json\n{answer}\n```") }] }),
+    );
+
+    app.post("/api/v1/admin/seo/suggestions")
+        .token(&token)
+        .json(subject)
+        .await
+        .assert_ok()
+        .assert_json_path("data.title", "Rural Fencing in the Waikato %sep% %sitename%")
+        .assert_json_path("data.description", "Rural fencing built to last.")
+        .assert_json_path("data.focus_keyword", "rural fencing")
+        .assert_json_path("data.og_title", "Fences that last");
+
+    http.assert_sent(|request| {
+        let prompt = request.data()["messages"][0]["content"].to_string();
+
+        prompt.contains("We build rural fences across the Waikato.")
+            && prompt.contains("intro: Post and rail, deer netting and electric fences.")
+            && prompt.contains("Website: Farmland")
+    });
+
+    Ok(())
+}

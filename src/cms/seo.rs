@@ -741,7 +741,7 @@ pub fn strip_html(html: &str) -> String {
         .join(" ")
 }
 
-fn truncate(text: &str, limit: usize) -> String {
+pub fn truncate(text: &str, limit: usize) -> String {
     if text.chars().count() <= limit {
         return text.to_owned();
     }

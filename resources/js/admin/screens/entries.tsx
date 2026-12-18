@@ -320,7 +320,13 @@ export function EntryEditor({ type, id }: { type: Json; id: number | null }) {
                         <RichText tall value={entry.content ?? ''} onChange={(content) => set({ content })} />
                     </Card>
                     {main.filter((group) => group.position !== 'acf_after_title').map(groupCard)}
-                    <SeoPanel seo={seo} onChange={setSeo} analysis={analysis} preview={preview} />
+                    <SeoPanel
+                        seo={seo}
+                        onChange={setSeo}
+                        analysis={analysis}
+                        preview={preview}
+                        source={() => ({ ...seoSubject, fields: entry.fields ?? {}, focus_keyword: seo.focus_keyword })}
+                    />
                 </div>
                 <div className="flex flex-col gap-4">
                     <Card title="Publish">
