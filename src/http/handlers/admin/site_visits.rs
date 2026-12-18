@@ -28,6 +28,10 @@ pub struct Pass {
 /// Whether this request may move between sites: it manages them from the
 /// first site, or it came from there through a pass.
 pub async fn may_switch(user: &User, request: &Request) -> laravel::Result<bool> {
+    if !sites::managed().await? {
+        return Ok(false);
+    }
+
     if sites::is_primary() {
         return access::can(user, "sites.manage").await;
     }

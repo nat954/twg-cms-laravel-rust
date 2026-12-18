@@ -14,6 +14,7 @@ use laravel::storage;
 use laravel::validation::invalid;
 
 use crate::cms::install;
+use crate::cms::settings::General;
 use crate::models::{Site, User};
 
 const REMEMBERED_FOR: Duration = Duration::from_secs(30);
@@ -56,6 +57,13 @@ pub struct Sites {
 #[singleton]
 async fn sites() -> laravel::Result<Sites> {
     Ok(Sites::default())
+}
+
+/// Whether the first site has managing other sites switched on.
+pub async fn managed() -> laravel::Result<bool> {
+    let primary = laravel::config().database.default.clone();
+
+    Ok(db::using_connection(primary, General::read()).await?.multisite)
 }
 
 /// Every site but the first, read from the first site's tables wherever the caller is.

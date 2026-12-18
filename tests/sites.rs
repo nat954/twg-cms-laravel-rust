@@ -4,6 +4,14 @@ use laravel::http::client::Attachment;
 use laravel::storage;
 use laravel::testing::prelude::*;
 
+async fn manage_sites(app: &Application, token: &str) {
+    app.put("/api/v1/admin/settings")
+        .token(token)
+        .json(json!({ "settings": { "site_name": "First Site", "multisite": true } }))
+        .await
+        .assert_ok();
+}
+
 /// A site's schema is real and outlives the test's transaction, so each test
 /// names its own and deletes it at the end.
 fn fresh_slug() -> String {
@@ -24,6 +32,10 @@ async fn each_site_keeps_its_own_content_users_and_keys(app: Application) -> lar
         .json(json!({ "post_type": "page", "title": "First Site Page", "status": "published" }))
         .await
         .assert_created();
+
+    // Managing sites is off until the first site turns it on.
+    app.get("/api/v1/admin/sites").token(&token).await.assert_not_found();
+    manage_sites(&app, &token).await;
 
     app.post("/api/v1/admin/sites")
         .token(&token)
@@ -170,6 +182,8 @@ async fn a_domain_belongs_to_one_site(app: Application) -> laravel::Result<()> {
             "admin_password": "a-long-enough-password",
         })
     };
+
+    manage_sites(&app, &token).await;
 
     app.post("/api/v1/admin/sites")
         .token(&token)

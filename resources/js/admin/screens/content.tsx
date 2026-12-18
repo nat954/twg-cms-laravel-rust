@@ -831,6 +831,20 @@ export function GeneralSettings({ roles }: { roles: Json[] }) {
                     </>
                 )}
             </Card>
+            {session.site.primary && (
+                <Card title="Sites">
+                    <Checkbox
+                        label="Run several websites from this install"
+                        checked={Boolean(settings.multisite)}
+                        onChange={(multisite) => set({ multisite })}
+                    />
+                    <p className="text-xs text-zinc-500">
+                        Adds a Sites screen and a site switcher, so each website gets its own content, users and
+                        domains. Turning this off hides them. Sites you already added keep running and keep their
+                        content.
+                    </p>
+                </Card>
+            )}
             <Card title="Frontend sign-ups">
                 <Checkbox
                     label="Let visitors register through the API"

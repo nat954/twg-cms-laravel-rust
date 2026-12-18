@@ -185,7 +185,9 @@ function Shell({ session }: { session: Session }) {
                 { label: 'Roles', href: '/admin/roles', needs: 'roles.manage' },
                 { label: 'API keys', href: '/admin/api-keys' },
                 { label: 'Settings', href: '/admin/settings', needs: 'settings.manage' },
-                ...(session.site?.primary ? [{ label: 'Sites', href: '/admin/sites', needs: 'sites.manage' }] : []),
+                ...(session.site?.manages_sites
+                    ? [{ label: 'Sites', href: '/admin/sites', needs: 'sites.manage' }]
+                    : []),
             ],
         ],
     ];
@@ -318,7 +320,7 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
         case 'seo':
             return <SeoSettings />;
         case 'sites':
-            return session.site?.primary ? <Sites /> : <NotFound />;
+            return session.site?.manages_sites ? <Sites /> : <NotFound />;
         case 'redirects':
             return <Redirects />;
         case 'users':

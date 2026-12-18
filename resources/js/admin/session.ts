@@ -10,7 +10,7 @@ export interface Session {
     options_pages: Json[];
     general: Json;
     /** Which of the install's websites this admin belongs to. */
-    site: { slug: string; primary: boolean };
+    site: { slug: string; primary: boolean; manages_sites: boolean };
     /** The other sites this user may switch to. Empty when they may not switch. */
     sites: { slug: string; name: string }[];
     reload: () => void;

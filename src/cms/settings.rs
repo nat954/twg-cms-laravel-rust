@@ -16,6 +16,9 @@ pub struct General {
     /// Whether content can be translated. Off unless a site needs it.
     pub multilingual: bool,
     pub languages: Vec<Language>,
+    /// Whether the first site manages other websites. Off unless an install needs it.
+    /// Sites that already exist keep working either way.
+    pub multisite: bool,
     pub front_page_id: Option<u64>,
     pub registration_enabled: bool,
     pub default_role: String,
@@ -36,6 +39,7 @@ impl Default for General {
             language: "en".to_owned(),
             multilingual: false,
             languages: Vec::new(),
+            multisite: false,
             front_page_id: None,
             registration_enabled: false,
             default_role: "subscriber".to_owned(),

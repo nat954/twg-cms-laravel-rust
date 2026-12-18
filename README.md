@@ -117,7 +117,7 @@ Pick whichever fits the frontend:
 
 ## Many sites on one install
 
-One install can serve many websites. Each site has its own content, users, roles, settings, API keys, and media folder, and is reached on its own domains.
+One install can serve many websites. This is off by default: turn on "Run several websites from this install" under Settings on the first site. Turning it off again hides the Sites screen and the site switcher, and leaves existing sites running with their content. Each site has its own content, users, roles, settings, API keys, and media folder, and is reached on its own domains.
 
 - The first site is the one a fresh install gives you. It answers any domain no other site claims, and its administrators manage the others under Sites in the admin.
 - Add a site in the admin, over `POST /api/v1/admin/sites`, or with `twg-cms sites:create acme --domain cms.acme.com --email owner@acme.com --password ...`.

@@ -10,7 +10,7 @@ use crate::cms::sites::{self, NewSite, Sites};
 use crate::models::Site;
 
 pub async fn index() -> laravel::Result<Json<Value>> {
-    laravel::abort_unless(sites::is_primary(), 404)?;
+    laravel::abort_unless(sites::is_primary() && sites::managed().await?, 404)?;
 
     Ok(Json(json!({ "data": Site::query().order_by(Site::name).get().await? })))
 }
@@ -35,7 +35,7 @@ pub struct NewSiteInput {
 }
 
 pub async fn store(Valid(input): Valid<NewSiteInput>) -> laravel::Result<(StatusCode, Json<Value>)> {
-    laravel::abort_unless(sites::is_primary(), 404)?;
+    laravel::abort_unless(sites::is_primary() && sites::managed().await?, 404)?;
 
     if input.domains.iter().all(|domain| domain.trim().is_empty()) {
         invalid!(domains => "Give the site at least one domain.");
@@ -71,7 +71,7 @@ pub struct SiteInput {
 }
 
 pub async fn update(mut site: Site, Valid(input): Valid<SiteInput>) -> laravel::Result<Json<Value>> {
-    laravel::abort_unless(sites::is_primary(), 404)?;
+    laravel::abort_unless(sites::is_primary() && sites::managed().await?, 404)?;
 
     let domains = sites::claim_domains(&input.domains, Some(site.id)).await?;
     if domains.is_empty() {
@@ -99,7 +99,7 @@ pub struct Removal {
 
 /// Deletes a site with all of its content, users, and settings.
 pub async fn destroy(site: Site, Query(removal): Query<Removal>) -> laravel::Result<NoContent> {
-    laravel::abort_unless(sites::is_primary(), 404)?;
+    laravel::abort_unless(sites::is_primary() && sites::managed().await?, 404)?;
 
     if removal.confirm.as_deref() != Some(site.slug.as_str()) {
         invalid!(confirm => "Repeat the site's slug to delete it.");

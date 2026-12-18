@@ -44,7 +44,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
             "taxonomies": Taxonomy::query().order_by(Taxonomy::menu_position).order_by(Taxonomy::id).get().await?,
             "options_pages": options_pages,
             "general": General::read().await?,
-            "site": { "slug": sites::current(), "primary": sites::is_primary() },
+            "site": { "slug": sites::current(), "primary": sites::is_primary(), "manages_sites": sites::is_primary() && sites::managed().await? },
             // The sites this user may switch to, besides the first.
             "sites": other_sites,
         }
