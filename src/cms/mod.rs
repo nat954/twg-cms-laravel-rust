@@ -1,6 +1,7 @@
 pub mod access;
 pub mod cache;
 pub mod content;
+pub mod environments;
 pub mod fields;
 pub mod images;
 pub mod install;

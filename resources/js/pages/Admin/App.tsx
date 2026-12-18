@@ -11,6 +11,7 @@ import {
     SeoSettings,
 } from '../../admin/screens/content';
 import { Entries, EntryEditor } from '../../admin/screens/entries';
+import { Environments, visitEnvironment } from '../../admin/screens/environments';
 import { FieldGroupEditor, FieldGroups } from '../../admin/screens/field_groups';
 import {
     ApiKeys,
@@ -33,7 +34,7 @@ import {
     useWorkingLanguage,
     type Session,
 } from '../../admin/session';
-import { Loading, Select, ToastProvider, useAction, useLoad } from '../../admin/ui';
+import { Badge, Loading, Select, ToastProvider, useAction, useLoad } from '../../admin/ui';
 
 let remembered: Omit<Session, 'reload'> | null = null;
 
@@ -89,6 +90,7 @@ const icons = {
     shield: 'M10 3 4.5 5v4.5c0 3.5 2.3 6 5.5 7.5 3.2-1.5 5.5-4 5.5-7.5V5zM7.5 10l2 2 3-3.5',
     key: 'M12.5 11.5a4 4 0 1 0-3.8-2.8L3.5 14v2.5H6V15h1.5v-1.5H9l1.2-1.2c.7.2 1.5.3 2.3.2zM13.5 7h.01',
     cog: 'M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M5 15l1.4-1.4M13.6 6.4 15 5',
+    layers: 'm10 3 7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5 10 17l7-3.5',
     globe: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2 2 3 4.5 3 7s-1 5-3 7c-2-2-3-4.5-3-7s1-5 3-7z',
 } as const;
 
@@ -126,7 +128,7 @@ function SiteSwitcher({ session }: { session: Session }) {
     }
 
     const visit = (slug: string) => {
-        if (slug !== session.site.slug) {
+        if (slug !== session.site.master) {
             void run(async () => {
                 window.location.assign((await api('POST', '/site-visits', { site: slug })).url);
             });
@@ -134,11 +136,41 @@ function SiteSwitcher({ session }: { session: Session }) {
     };
 
     return (
-        <Select className="w-48" value={session.site.slug} aria-label="Site" onChange={visit}>
+        <Select className="w-48" value={session.site.master} aria-label="Site" onChange={visit}>
             <option value="">{session.site.primary ? session.general.site_name || 'First site' : 'First site'}</option>
             {session.sites.map((site) => (
                 <option key={site.slug} value={site.slug}>
                     {site.name}
+                </option>
+            ))}
+        </Select>
+    );
+}
+
+/** Moves between the live site and its environments, and says which one this is. */
+function EnvironmentSwitcher({ session }: { session: Session }) {
+    const { run } = useAction();
+    const here = session.site.environment;
+
+    if (session.environments.length === 0) {
+        return here ? <Badge tone="amber">{here}</Badge> : null;
+    }
+
+    return (
+        <Select
+            className={here ? 'w-40 rounded-lg ring-2 ring-amber-400' : 'w-40'}
+            value={session.site.slug}
+            aria-label="Environment"
+            onChange={(slug) => {
+                if (slug !== session.site.slug) {
+                    void run(() => visitEnvironment(slug));
+                }
+            }}
+        >
+            <option value={session.site.master}>Live</option>
+            {session.environments.map((environment) => (
+                <option key={environment.slug} value={environment.slug}>
+                    {environment.name}
                 </option>
             ))}
         </Select>
@@ -228,6 +260,12 @@ function Shell({ session }: { session: Session }) {
                 { label: 'Roles', href: '/admin/roles', icon: 'shield', needs: 'roles.manage' },
                 { label: 'API keys', href: '/admin/api-keys', icon: 'key' },
                 { label: 'Settings', href: '/admin/settings', icon: 'cog', needs: 'settings.manage' },
+                {
+                    label: 'Environments',
+                    href: '/admin/environments',
+                    icon: 'layers',
+                    needs: session.site.environment ? undefined : 'environments.manage',
+                },
                 ...(session.site?.manages_sites
                     ? [{ label: 'Sites', href: '/admin/sites', icon: 'globe' as const, needs: 'sites.manage' }]
                     : []),
@@ -354,6 +392,7 @@ function Shell({ session }: { session: Session }) {
                     </button>
                     <div className="ml-auto flex items-center gap-2">
                         <SiteSwitcher session={session} />
+                        <EnvironmentSwitcher session={session} />
                         <LanguageSwitcher />
                     </div>
                 </header>
@@ -415,6 +454,8 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
             return <SeoSettings />;
         case 'sites':
             return session.site?.manages_sites ? <Sites /> : <NotFound />;
+        case 'environments':
+            return <Environments />;
         case 'redirects':
             return <Redirects />;
         case 'users':

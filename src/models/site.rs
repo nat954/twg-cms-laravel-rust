@@ -16,11 +16,23 @@ pub struct Site {
     pub frontend_url: Option<String>,
     #[default]
     pub active: bool,
+    /// Set on an environment: the slug of the site it is a copy of, which is
+    /// empty for the first site.
+    pub environment_of: Option<String>,
+    /// When an environment last took its master's content.
+    pub synced_at: Option<Timestamp>,
+    pub push_requested_at: Option<Timestamp>,
+    pub push_requested_by: Option<String>,
+    pub push_note: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
 impl Site {
+    pub fn is_environment(&self) -> bool {
+        self.environment_of.is_some()
+    }
+
     pub fn answers(&self, host: &str) -> bool {
         self.domains.iter().any(|domain| domain.eq_ignore_ascii_case(host))
     }

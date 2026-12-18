@@ -19,6 +19,14 @@ use crate::models::{ApiToken, Role, TokenKind, User};
 pub const CAPABILITIES: &[(&str, &str)] = &[
     ("admin.access", "Sign in to the admin"),
     ("sites.manage", "Add and remove the other websites on this install"),
+    (
+        "environments.manage",
+        "Create environments, sync them, and push their edits to the live site",
+    ),
+    (
+        "environments.request",
+        "Ask for an environment's edits to be pushed to the live site",
+    ),
     ("entries.view", "List and open entries in the admin"),
     ("entries.create", "Create entries"),
     ("entries.edit", "Edit their own entries"),
@@ -66,6 +74,7 @@ pub const DEFAULT_ROLES: &[DefaultRole] = &[
         description: "Publishes and manages all content, menus, media, and SEO.",
         capabilities: &[
             "admin.access",
+            "environments.request",
             "entries.view",
             "entries.create",
             "entries.edit",

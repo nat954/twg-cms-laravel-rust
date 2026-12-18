@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::site_visits;
 use crate::cms::access::{AccessCache, CAPABILITIES};
 use crate::cms::settings::General;
-use crate::cms::sites;
+use crate::cms::{environments, sites};
 use crate::models::{Entry, EntryStatus, Media, OptionsPage, PostType, Taxonomy, User};
 
 /// What the admin needs to draw itself for the signed-in user.
@@ -13,12 +13,27 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         sites::registry()
             .await?
             .iter()
-            .filter(|site| site.active)
+            .filter(|site| site.active && !site.is_environment())
             .map(|site| json!({ "slug": site.slug, "name": site.name }))
             .collect()
     } else {
         Vec::new()
     };
+
+    let environments = environments::all().await?;
+    let reachable: Vec<Value> = if site_visits::may_change_environment(&user, &request).await? {
+        environments
+            .iter()
+            .filter(|environment| environment.active)
+            .map(|environment| json!({ "slug": environment.slug, "name": environment.name }))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let environment = environments
+        .iter()
+        .find(|environment| environment.slug == sites::current())
+        .map(|environment| environment.name.clone());
 
     let cache = laravel::resolve::<AccessCache>().await?;
     let mut capabilities: Vec<String> = cache.capabilities(&user.role).await?.iter().cloned().collect();
@@ -44,7 +59,16 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
             "taxonomies": Taxonomy::query().order_by(Taxonomy::menu_position).order_by(Taxonomy::id).get().await?,
             "options_pages": options_pages,
             "general": General::read().await?,
-            "site": { "slug": sites::current(), "primary": sites::is_primary(), "manages_sites": sites::is_primary() && sites::managed().await? },
+            "site": {
+                "slug": sites::current(),
+                "primary": sites::is_primary(),
+                "manages_sites": sites::is_primary() && sites::managed().await?,
+                // The slug of the site whose environments these are, and the name of the one this is.
+                "master": environments::master(),
+                "environment": environment,
+            },
+            // The environments this user may switch to, besides the site they copy.
+            "environments": reachable,
             // The sites this user may switch to, besides the first.
             "sites": other_sites,
         }

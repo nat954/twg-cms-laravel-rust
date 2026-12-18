@@ -45,10 +45,15 @@ pub async fn create(
 pub async fn list(console: &mut Console) -> laravel::Result<()> {
     for site in laravel::resolve::<Sites>().await?.all().await?.iter() {
         console.line(format!(
-            "{}\t{}\t{}{}",
+            "{}\t{}\t{}{}{}",
             site.slug,
             site.name,
             site.domains.join(", "),
+            match site.environment_of.as_deref() {
+                Some("") => "\t(environment of the first site)".to_owned(),
+                Some(master) => format!("\t(environment of {master})"),
+                None => String::new(),
+            },
             if site.active { "" } else { "\t(off)" }
         ));
     }

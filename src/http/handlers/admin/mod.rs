@@ -2,11 +2,15 @@
 //! signed-in user, and each group of routes a capability.
 
 pub mod entries;
+pub mod environment_pushes;
+pub mod environment_syncs;
+pub mod environments;
 pub mod field_groups;
 pub mod media;
 pub mod menus;
 pub mod options_pages;
 pub mod post_types;
+pub mod push_requests;
 pub mod restorations;
 pub mod revisions;
 pub mod roles;

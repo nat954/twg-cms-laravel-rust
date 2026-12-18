@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::Listing;
 use crate::cms::content::{self, media_json};
+use crate::cms::environments;
 use crate::cms::images;
 use crate::cms::sites;
 use crate::models::{Media, User};
@@ -149,8 +150,10 @@ pub async fn update(mut media: Media, Valid(input): Valid<EditMedia>) -> laravel
 }
 
 pub async fn destroy(media: Media) -> laravel::Result<NoContent> {
-    storage::disk(&media.disk)?.delete(&media.path).await?;
-    images::remove(&media.disk, &media.sizes).await?;
+    if !environments::file_used_elsewhere(&media.path).await? {
+        storage::disk(&media.disk)?.delete(&media.path).await?;
+        images::remove(&media.disk, &media.sizes).await?;
+    }
 
     let id = media.id;
     media.delete().await?;
