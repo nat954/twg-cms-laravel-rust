@@ -1,5 +1,7 @@
 use app::models::User;
 use app::testing::{content_key_for, token_for};
+use laravel::http::client::Attachment;
+use laravel::storage;
 use laravel::testing::prelude::*;
 
 /// A site's schema is real and outlives the test's transaction, so each test
@@ -13,6 +15,7 @@ async fn each_site_keeps_its_own_content_users_and_keys(app: Application) -> lar
     let admin = User::factory().administrator().create().await?;
     let token = token_for(&admin).await?;
     let key = content_key_for(&admin).await?;
+    let disk = storage::fake("public")?;
     let slug = fresh_slug();
     let domain = format!("{}.example.test", slug.replace('_', "-"));
 
@@ -84,6 +87,21 @@ async fn each_site_keeps_its_own_content_users_and_keys(app: Application) -> lar
         .assert_json_count_at("data", 1)
         .assert_json_path("data.0.title", "First Site Page");
 
+    let uploaded = app
+        .post("/api/v1/admin/media")
+        .header("host", &domain)
+        .token(&theirs)
+        .attach("file", Attachment::fake_image("barn.png", 40, 40))
+        .await
+        .assert_created()
+        .json();
+    let url = uploaded["data"]["url"].as_str().unwrap();
+    let upload = url[url
+        .find(&format!("sites/{slug}/"))
+        .expect("the upload is in the site's folder")..]
+        .to_owned();
+    disk.assert_exists(&upload).await;
+
     // Only the first site manages sites.
     app.get("/api/v1/admin/sites")
         .header("host", &domain)
@@ -99,6 +117,8 @@ async fn each_site_keeps_its_own_content_users_and_keys(app: Application) -> lar
         .token(&token)
         .await
         .assert_no_content();
+
+    disk.assert_missing(&upload).await;
 
     Ok(())
 }

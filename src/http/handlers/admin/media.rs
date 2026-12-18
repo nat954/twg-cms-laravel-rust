@@ -102,7 +102,7 @@ pub async fn store(
     let now = laravel::now();
     let directory = match sites::current() {
         site if site.is_empty() => format!("media/{}/{:02}", now.year(), now.month()),
-        site => format!("sites/{site}/media/{}/{:02}", now.year(), now.month()),
+        site => format!("{}/media/{}/{:02}", sites::media_root(&site), now.year(), now.month()),
     };
     let original = if images::resizable(&mime_type) {
         tokio::fs::read(upload.file.path()).await?

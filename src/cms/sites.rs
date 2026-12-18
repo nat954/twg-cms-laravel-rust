@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use laravel::container::singleton;
 use laravel::db::{self, AssertSqlSafe, DatabaseManager};
 use laravel::model::create;
+use laravel::storage;
 use laravel::validation::invalid;
 
 use crate::cms::install;
@@ -248,7 +249,12 @@ pub async fn migrate_all() -> laravel::Result<usize> {
     Ok(ran)
 }
 
-/// Deletes a site's registration and everything in its schema.
+/// The folder a site's uploads are kept in, on the `public` disk.
+pub fn media_root(slug: &str) -> String {
+    format!("sites/{slug}")
+}
+
+/// Deletes a site's registration, everything in its schema, and its uploads.
 pub async fn destroy(site: Site) -> laravel::Result<()> {
     let connection = connect(&site).await?;
 
@@ -260,6 +266,10 @@ pub async fn destroy(site: Site) -> laravel::Result<()> {
     laravel::resolve::<DatabaseManager>()
         .await?
         .remove_connection(&connection);
+
+    storage::disk("public")?
+        .delete_directory(&media_root(&site.slug))
+        .await?;
 
     site.delete().await?;
     laravel::resolve::<Sites>().await?.forget();
