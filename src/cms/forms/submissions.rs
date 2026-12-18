@@ -65,7 +65,10 @@ pub fn check(
             continue;
         }
 
-        let value = raw.get(&field.name).cloned().unwrap_or(Value::Null);
+        let mut value = raw.get(&field.name).cloned().unwrap_or(Value::Null);
+        if field.kind == FormFieldType::Hidden && is_blank(&value) {
+            value = field.default_value.clone();
+        }
 
         if let Some(value) = tidy(field, value, &mut checked) {
             checked.values.insert(field.name.clone(), value);

@@ -26,7 +26,7 @@ const fieldTypes: [string, string[]][] = [
     ['Basic', ['text', 'textarea', 'number', 'range', 'email', 'url', 'password']],
     ['Content', ['wysiwyg', 'oembed', 'image', 'file', 'gallery']],
     ['Choice', ['select', 'checkbox', 'radio', 'button_group', 'true_false']],
-    ['Relational', ['link', 'post_object', 'page_link', 'relationship', 'user']],
+    ['Relational', ['link', 'post_object', 'page_link', 'relationship', 'user', 'form']],
     ['Advanced', ['google_map', 'date_picker', 'date_time_picker', 'time_picker', 'color_picker', 'icon_picker']],
     ['Layout', ['message', 'accordion', 'tab', 'group', 'repeater', 'flexible_content', 'clone']],
 ];

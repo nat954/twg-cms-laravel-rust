@@ -6,17 +6,18 @@ A headless CMS built on [Laravel for Rust](https://laravel.com/rust). It covers 
 
 | Area | What you get |
 | --- | --- |
-| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 24 capabilities, suspension. |
+| Users, roles, permissions | Five built-in roles (administrator, editor, author, contributor, subscriber), custom roles, 26 capabilities, suspension. |
 | Pages and post types | `page` and `post` built in. Add custom post types from the admin, hierarchical or flat, each with its own URL base and API endpoint. Drafts, pending review, private, trash. |
 | Taxonomies | Categories and tags built in. Add custom taxonomies and attach them to any post types. Terms can nest and carry custom fields, edited on their own page. Each taxonomy chooses whether its terms have public pages and sets their permalink, such as `/topics/{parents}/{term}` or `/{term}`. |
 | Revisions | Every save that changes an entry's content is kept (the newest 30 per entry) and can be restored from the editor. |
 | Scheduling | Publish with a future date and the entry goes live by itself, within 30 seconds of that time. |
 | Images | JPEG and PNG uploads get a 300 px square thumbnail and copies 480, 768, 1280 and 1920 px wide, with a ready-made `srcset`. Phone photo rotation is respected. |
 | Menus | Nested menus assigned to locations. Items point at entries (title and URL resolved when read) or custom URLs, and can carry custom fields. |
-| Custom fields | Field groups with location rules (and/or), 35 field types including repeater, flexible content, group, clone, gallery, relationship, and link. Options pages. Fields on users, menus, and menu items. Imports and exports ACF JSON. |
+| Custom fields | Field groups with location rules (and/or), 36 field types including repeater, flexible content, group, clone, gallery, relationship, and link. Options pages. Fields on users, menus, and menu items. Imports and exports ACF JSON. |
 | SEO | Title and description templates, per-entry overrides, robots directives, canonical URLs, Open Graph and Twitter cards, JSON-LD schema graph, breadcrumbs, `sitemap.xml`, `robots.txt`, redirects (plain and regex, with hit counts), and a content analysis score with advice. |
 | API | Bearer tokens for frontend logins and API keys with scoped abilities. Token hashes only are stored. Login is rate limited. |
 | Speed | Responses are serialized once and held in memory, so a cached read does no database work (about 2 ms locally). ETags give `304`s, responses are compressed with Brotli or gzip, and every content write clears the cache and notifies frontends. |
+| Forms | A drag and drop form builder with 19 field types (name, address, file upload, consent, page breaks and more), conditional logic on fields and pages, multi-page forms, validation, confirmations and notification emails with merge tags, a honeypot and timing check against spam, and entries you can read, star, search, export to CSV and delete. Pages embed a form with the `form` custom field. |
 | Admin | A browser admin at `/admin` for all of the above. |
 | AI assistant | An assistant on the dashboard that works the admin for you by text, voice, or handed-over files, with your choice of model provider. The same tools are open to Claude Code and other MCP clients. |
 
@@ -105,7 +106,17 @@ Translations are off by default. Turn them on under Settings, Languages, and lis
 
 ### Managing content over the API
 
-The admin's own API is also available at `/api/v1/admin` for tokens with the `admin` ability (logins have it). It mirrors the admin screens: `entries` (with `revisions`), `terms`, `taxonomies`, `media`, `menus`, `post-types`, `field-groups`, `options-pages`, `seo/settings`, `seo/redirects`, `users`, `roles`, `tokens`, `settings`. Run `cargo run -- route:list` for the full list.
+The admin's own API is also available at `/api/v1/admin` for tokens with the `admin` ability (logins have it). It mirrors the admin screens: `entries` (with `revisions`), `terms`, `taxonomies`, `media`, `menus`, `post-types`, `field-groups`, `options-pages`, `seo/settings`, `seo/redirects`, `forms` (with `entries`), `users`, `roles`, `tokens`, `settings`. Run `cargo run -- route:list` for the full list.
+
+### Forms
+
+A frontend draws a form from its definition and posts what the visitor typed back to the CMS.
+
+- `GET /api/v1/forms/{slug}` (an API key, like other content) returns the fields in order, each with its `page`, `conditions`, `choices`, `width` and, for `name` and `address`, its `parts`. It also has `pages`, `submit_label`, `open`, and `spam`: render a hidden input for `spam.honeypot` and send back `spam.token`. A page's `form` custom field returns the same definition inline.
+- `POST /api/v1/forms/{slug}/submissions` needs no key, so a browser can post directly. Send JSON `{ "fields": { "email": "..." }, "token": "...", "website_url": "", "source_url": "..." }`, or a multipart form with `fields[name]` and uploads as `files[name][]`. It answers `201` with `data.confirmation` (`{ type: "message", message, html }` or `{ type: "redirect", url }`), or `422` with errors under `fields.{name}`, such as `fields.your_name.first`.
+- `POST /api/v1/forms/{slug}/validation` with `page` checks one page of a multi-page form before the visitor moves on.
+
+Fields the visitor could not see, because of conditional logic, are neither checked nor kept. Each visitor may send 10 submissions a minute. Uploads are kept on the private disk and downloaded from the entry in the admin. Notification emails go through `MAIL_MAILER`, which logs them until a provider is set.
 
 ### Keeping a frontend fresh
 

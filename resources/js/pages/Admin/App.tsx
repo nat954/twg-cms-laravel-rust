@@ -13,6 +13,8 @@ import {
 } from '../../admin/screens/content';
 import { Entries, EntryEditor } from '../../admin/screens/entries';
 import { FieldGroupEditor, FieldGroups } from '../../admin/screens/field_groups';
+import { FormEntries } from '../../admin/screens/form_entries';
+import { FormBuilder, Forms } from '../../admin/screens/forms';
 import {
     ApiKeys,
     OptionsPages,
@@ -91,6 +93,7 @@ const icons = {
     key: 'M12.5 11.5a4 4 0 1 0-3.8-2.8L3.5 14v2.5H6V15h1.5v-1.5H9l1.2-1.2c.7.2 1.5.3 2.3.2zM13.5 7h.01',
     cog: 'M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M5 15l1.4-1.4M13.6 6.4 15 5',
     spark: 'M10 3v3M10 14v3M3 10h3M14 10h3M5.5 5.5l2 2M12.5 12.5l2 2M14.5 5.5l-2 2M7.5 12.5l-2 2',
+    form: 'M4.5 3.5h11v13h-11zM7 7h6M7 10h6M7 13h3',
     globe: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2 2 3 4.5 3 7s-1 5-3 7c-2-2-3-4.5-3-7s1-5 3-7z',
 } as const;
 
@@ -202,6 +205,12 @@ function Shell({ session }: { session: Session }) {
                     .map(termsLink),
                 { label: 'Media', href: '/admin/media', icon: 'image', needs: 'media.view' },
                 { label: 'Menus', href: '/admin/menus', icon: 'menu', needs: 'menus.manage' },
+                {
+                    label: 'Forms',
+                    href: '/admin/forms',
+                    icon: 'form',
+                    needs: allows(session, 'forms.manage') ? 'forms.manage' : 'forms.entries',
+                },
                 ...session.options_pages.map((page) => ({
                     label: page.menu_title || page.title,
                     href: `/admin/options/${page.slug}`,
@@ -384,7 +393,7 @@ function Shell({ session }: { session: Session }) {
 }
 
 function Screen({ path, session }: { path: string; session: Session }): ReactNode {
-    const [section, first, second] = path.replace(/^\/admin\/?/, '').split('/');
+    const [section, first, second, third] = path.replace(/^\/admin\/?/, '').split('/');
 
     switch (section) {
         case '':
@@ -408,6 +417,16 @@ function Screen({ path, session }: { path: string; session: Session }): ReactNod
             return first ? <MenuEditor slug={first === 'new' ? null : first} /> : <Menus />;
         case 'options':
             return <OptionValues slug={first} />;
+        case 'forms':
+            if (!first) {
+                return <Forms />;
+            }
+
+            return second === 'entries' ? (
+                <FormEntries id={Number(first)} open={third ? Number(third) : null} />
+            ) : (
+                <FormBuilder id={Number(first)} />
+            );
         case 'field-groups':
             return first ? <FieldGroupEditor id={first === 'new' ? null : Number(first)} /> : <FieldGroups />;
         case 'post-types':
