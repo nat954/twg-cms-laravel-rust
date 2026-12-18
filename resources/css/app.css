@@ -116,3 +116,17 @@
 body {
     -webkit-font-smoothing: antialiased;
 }
+
+body.sorting {
+    cursor: grabbing;
+    user-select: none;
+}
+
+[data-sortable-row][data-dragging] {
+    position: relative;
+    z-index: 1;
+    border-color: var(--color-emerald-600);
+    box-shadow:
+        0 0 0 2px color-mix(in oklab, var(--color-emerald-600) 25%, transparent),
+        0 10px 24px -8px rgb(0 0 0 / 0.25);
+}
